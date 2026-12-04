@@ -168,7 +168,10 @@ def main():
     ap.add_argument("--out", default=str(ROOT / "p2p/data/scripted_close_lift_plan.npz"))
     ap.add_argument("--starts", type=int, default=16)
     ap.add_argument("--contact-dz", type=float, default=-0.010, help="pads this far below the peg's mid-height")
-    ap.add_argument("--push-rad", type=float, default=0.4)
+    # 0.8 rad and 25 mm: of the six variants run in Isaac (12-04), held 16/16 with every joint within its
+    # limits (15 mm also held 16/16, with the fingers' DIP at its limit; 5 mm and the searched 45 mm dropped).
+    ap.add_argument("--push-rad", type=float, default=0.8)
+    ap.add_argument("--gap", type=float, default=0.025, help="palm underside to peg top (m); None: searched")
     args = ap.parse_args()
     pads = json.loads(Path(args.kinematics).read_text())["pads"]
     urdf = Urdf(URDF)
@@ -177,7 +180,7 @@ def main():
     zbot = palm_underside(urdf)
     yc = float(np.mean([pad_world(palm_rel(urdf, {})[l], np.array(pads[l]["pad_offset_m"]))[1] for l in FINGERS.values()]))
     best = None
-    for gap in (0.005, 0.015, 0.025, 0.035, 0.045):
+    for gap in ([args.gap] if args.gap is not None else (0.005, 0.015, 0.025, 0.035, 0.045)):
         zmid_g = zbot - gap - BLOCK[2] / 2
         for c in np.arange(0.0, 0.09, 0.005):
             q, r = hand_shape(urdf, pads, c, yc, zmid_g, 0.0)
