@@ -19,7 +19,13 @@ from typing import Optional, Union
 
 import numpy as np
 
-from .object_size_distributions import OBJECT_SIZE_DISTRIBUTIONS, Scale2, Scale3
+from .object_size_distributions import (
+    OBJECT_SETS,
+    OBJECT_SIZE_DISTRIBUTIONS,
+    ObjectSizeDistribution,
+    Scale2,
+    Scale3,
+)
 
 Scale = Union[Scale2, Scale3]
 
@@ -306,6 +312,7 @@ def generate_handle_head_urdfs(
     object_base_size: float = _OBJECT_BASE_SIZE,
     seed: int = _SEED,
     shuffle: bool = True,
+    distributions: Optional[list[ObjectSizeDistribution]] = None,
 ) -> tuple[list[str], list[tuple[float, float, float]]]:
     """Generate a pool of URDFs across the requested handle-head types.
 
@@ -337,12 +344,14 @@ def generate_handle_head_urdfs(
 
     np.random.seed(seed)
 
+    if distributions is None:
+        distributions = OBJECT_SIZE_DISTRIBUTIONS
     type_set = set(handle_head_types)
-    matching = [d for d in OBJECT_SIZE_DISTRIBUTIONS if d.type in type_set]
+    matching = [d for d in distributions if d.type in type_set]
     if not matching:
         raise ValueError(
             f"No matching ObjectSizeDistribution for handle_head_types={handle_head_types}. "
-            f"Valid types: {sorted({d.type for d in OBJECT_SIZE_DISTRIBUTIONS})}"
+            f"Valid types: {sorted({d.type for d in distributions})}"
         )
 
     paths: list[str] = []
@@ -399,8 +408,49 @@ def generate_handle_head_urdfs(
     return paths, scales_norm
 
 
+def generate_object_set_urdfs(
+    object_set: str,
+    handle_head_types: tuple[str, ...],
+    num_per_type: int,
+    num_blocks: int = 1000,
+    out_dir: Union[str, Path] = "/tmp/play_assets",
+    object_base_size: float = _OBJECT_BASE_SIZE,
+    seed: int = _SEED,
+    shuffle: bool = True,
+) -> tuple[list[str], list[tuple[float, float, float]]]:
+    """P2P-LEAP: pick the Play object pool by name.
+
+    ``"default"`` is their handle-head pool, exactly as
+    ``generate_handle_head_urdfs`` builds it. ``"blocks"`` is the block play set
+    (``BLOCK_SIZE_DISTRIBUTIONS``): ``num_blocks`` plain cuboids, the same seed,
+    sampling order, URDF emitter and shuffle as theirs.
+    """
+    if object_set not in OBJECT_SETS:
+        raise ValueError(f"Unknown object_set {object_set!r}; known: {sorted(OBJECT_SETS)}")
+    if object_set == "default":
+        return generate_handle_head_urdfs(
+            handle_head_types=handle_head_types,
+            num_per_type=num_per_type,
+            out_dir=out_dir,
+            object_base_size=object_base_size,
+            seed=seed,
+            shuffle=shuffle,
+        )
+    dists = OBJECT_SETS[object_set]
+    return generate_handle_head_urdfs(
+        handle_head_types=tuple(sorted({d.type for d in dists})),
+        num_per_type=num_blocks,
+        out_dir=out_dir,
+        object_base_size=object_base_size,
+        seed=seed,
+        shuffle=shuffle,
+        distributions=dists,
+    )
+
+
 __all__ = [
     "generate_handle_urdf",
     "generate_handle_head_urdf",
     "generate_handle_head_urdfs",
+    "generate_object_set_urdfs",
 ]

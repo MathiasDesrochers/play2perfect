@@ -329,6 +329,15 @@ class PreciseAssemblyEnv(PlayEnv):
         # cfg.reset.fixed_start_pose when set, otherwise samples
         # cfg.reset.reset_position_noise_x/y/z + random_orientation. We do not
         # override it here.
+        # P2P-LEAP: except when the problem sets its own start pose
+        # (Problem.start_quat_xyzw, e.g. flipblock starts step up).
+        if (
+            getattr(self._pih_problem, "start_quat_xyzw", None) is not None
+            and self.cfg.reset.fixed_start_pose is None
+        ):
+            start_ids = env_ids[~is_random_goal]
+            if start_ids.numel() > 0:
+                self._apply_problem_start_pose(start_ids)
 
         # hole_x_range / hole_y_range are relative to the table centre (reset.table_reset_xy):
         # (0, 0) for the Kuka's table, the real setup's for the Flexiv's.
@@ -418,6 +427,45 @@ class PreciseAssemblyEnv(PlayEnv):
 
         self._clear_goal_trackers(env_ids)
         self._write_goal_pose(env_ids, is_first_goal=True)
+
+    def _apply_problem_start_pose(self, env_ids: torch.Tensor) -> None:
+        """P2P-LEAP: place the object in the problem's own start pose.
+
+        x, y are sampled as Play's reset does (table_reset_xy + uniform noise);
+        z is ``start_height_above_table`` above this env's table top; the
+        orientation is a uniform yaw about world z applied on top of
+        ``start_quat_xyzw``. Robot-independent.
+        """
+        problem = self._pih_problem
+        rcfg = self.cfg.reset
+        n = env_ids.numel()
+        env_origins = self.scene.env_origins[env_ids]
+        noise = torch.empty(n, 2, device=self.device).uniform_(-1.0, 1.0)
+        table_top_z = self._table_z_per_env[env_ids] + self._table_half_height
+        pos_local = torch.stack(
+            (
+                float(rcfg.table_reset_xy[0]) + noise[:, 0] * rcfg.reset_position_noise_x,
+                float(rcfg.table_reset_xy[1]) + noise[:, 1] * rcfg.reset_position_noise_y,
+                table_top_z + float(problem.start_height_above_table),
+            ),
+            dim=-1,
+        )
+        q0 = torch.as_tensor(
+            problem.start_quat_xyzw, dtype=torch.float32, device=self.device
+        ).unsqueeze(0)
+        q0_wxyz = _xyzw_to_wxyz(q0).expand(n, -1)
+        yaw_range = float(problem.start_yaw_range_deg) * (math.pi / 180.0)
+        yaw = (torch.rand(n, device=self.device) * 2.0 - 1.0) * yaw_range
+        z_axis = torch.tensor(
+            [0.0, 0.0, 1.0], device=self.device, dtype=torch.float32
+        ).expand(n, -1)
+        quat = quat_mul(quat_from_angle_axis(yaw, z_axis), q0_wxyz)
+        pose = torch.cat([pos_local + env_origins, quat], dim=-1)
+        self.object.write_root_pose_to_sim(pose, env_ids=env_ids)
+        self.object.write_root_velocity_to_sim(
+            torch.zeros(n, 6, device=self.device), env_ids=env_ids
+        )
+        self._object_init_z[env_ids] = pos_local[:, 2]
 
     def _write_goal_pose(self, env_ids: torch.Tensor, is_first_goal: bool = False) -> None:
         n = env_ids.numel()

@@ -50,6 +50,10 @@ assets:
   object_name: "handle_head_primitives"
   handle_head_types: ["hammer", "screwdriver", "marker", "spatula", "eraser", "brush"]
   num_assets_per_type: 100
+  # P2P-LEAP: "default" = the set above; "blocks" = 1,000 plain cuboids
+  # (env.assets.object_set=blocks on the command line).
+  object_set: "default"
+  num_blocks: 1000
 
   modify_asset_frictions: true
   robot_friction: 0.5

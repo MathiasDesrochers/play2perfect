@@ -23,7 +23,7 @@ Scale = Union[Scale2, Scale3]
 
 @dataclass
 class ObjectSizeDistribution:
-    type: Literal["hammer", "screwdriver", "marker", "spatula", "eraser", "brush"]
+    type: Literal["hammer", "screwdriver", "marker", "spatula", "eraser", "brush", "block"]
     handle_min_lengths: Scale
     handle_max_lengths: Scale
     head_min_lengths: Optional[Scale]
@@ -230,4 +230,39 @@ OBJECT_SIZE_DISTRIBUTIONS: list[ObjectSizeDistribution] = [
 ]
 
 
-__all__ = ["ObjectSizeDistribution", "OBJECT_SIZE_DISTRIBUTIONS"]
+# ----------------------------------------------------------------------------
+# P2P-LEAP: the block play set (P2P tasks spec section 2). Plain cuboids, no
+# head, sized for a hand about 30 % larger than a human's (the LEAP) and kept
+# light: 60-160 x 30-70 x 30-70 mm at 300-500 kg/m^3, so 16-392 g. Chosen with
+# ``assets.object_set: blocks``; the set above stays the default, unchanged.
+# ----------------------------------------------------------------------------
+BLOCK_DENSITY_MIN, BLOCK_DENSITY_MAX = 300.0, 500.0
+
+BLOCK_SIZE_DISTRIBUTIONS: list[ObjectSizeDistribution] = [
+    ObjectSizeDistribution(
+        type="block",
+        handle_min_lengths=(0.06, 0.03, 0.03),
+        handle_max_lengths=(0.16, 0.07, 0.07),
+        head_min_lengths=None,
+        head_max_lengths=None,
+        handle_min_density=BLOCK_DENSITY_MIN,
+        handle_max_density=BLOCK_DENSITY_MAX,
+        head_min_density=None,
+        head_max_density=None,
+    ),
+]
+
+# Object-set name -> (distributions, handle-head types to draw from).
+# "default" is their set (types come from ``assets.handle_head_types``).
+OBJECT_SETS: dict[str, list[ObjectSizeDistribution]] = {
+    "default": OBJECT_SIZE_DISTRIBUTIONS,
+    "blocks": BLOCK_SIZE_DISTRIBUTIONS,
+}
+
+
+__all__ = [
+    "ObjectSizeDistribution",
+    "OBJECT_SIZE_DISTRIBUTIONS",
+    "BLOCK_SIZE_DISTRIBUTIONS",
+    "OBJECT_SETS",
+]

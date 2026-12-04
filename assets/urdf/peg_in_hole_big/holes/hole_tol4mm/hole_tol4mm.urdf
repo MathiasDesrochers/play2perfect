@@ -1,0 +1,57 @@
+<?xml version="1.0"?>
+<!-- P2P-LEAP task 1 hole, 4 mm per side: opening 48 x 58 mm, 10 mm base, four 50 mm walls 30 mm thick, boxes only (tasks spec 3). Written by evaluation/problems/p2p_tasks/make_assets.py. -->
+<robot name="hole_tol4mm">
+  <material name="hole_grey"><color rgba="0.4706 0.4706 0.4706 1.0"/></material>
+  <link name="hole">
+    <visual name="base">
+      <origin xyz="0.000000 0.000000 0.005000" rpy="0 0 0"/>
+      <geometry><box size="0.108000 0.118000 0.010000"/></geometry>
+      <material name="hole_grey"/>
+    </visual>
+    <collision name="base">
+      <origin xyz="0.000000 0.000000 0.005000" rpy="0 0 0"/>
+      <geometry><box size="0.108000 0.118000 0.010000"/></geometry>
+    </collision>
+    <visual name="wall_px">
+      <origin xyz="0.039000 0.000000 0.035000" rpy="0 0 0"/>
+      <geometry><box size="0.030000 0.118000 0.050000"/></geometry>
+      <material name="hole_grey"/>
+    </visual>
+    <collision name="wall_px">
+      <origin xyz="0.039000 0.000000 0.035000" rpy="0 0 0"/>
+      <geometry><box size="0.030000 0.118000 0.050000"/></geometry>
+    </collision>
+    <visual name="wall_nx">
+      <origin xyz="-0.039000 0.000000 0.035000" rpy="0 0 0"/>
+      <geometry><box size="0.030000 0.118000 0.050000"/></geometry>
+      <material name="hole_grey"/>
+    </visual>
+    <collision name="wall_nx">
+      <origin xyz="-0.039000 0.000000 0.035000" rpy="0 0 0"/>
+      <geometry><box size="0.030000 0.118000 0.050000"/></geometry>
+    </collision>
+    <visual name="wall_py">
+      <origin xyz="0.000000 0.044000 0.035000" rpy="0 0 0"/>
+      <geometry><box size="0.048000 0.030000 0.050000"/></geometry>
+      <material name="hole_grey"/>
+    </visual>
+    <collision name="wall_py">
+      <origin xyz="0.000000 0.044000 0.035000" rpy="0 0 0"/>
+      <geometry><box size="0.048000 0.030000 0.050000"/></geometry>
+    </collision>
+    <visual name="wall_ny">
+      <origin xyz="0.000000 -0.044000 0.035000" rpy="0 0 0"/>
+      <geometry><box size="0.048000 0.030000 0.050000"/></geometry>
+      <material name="hole_grey"/>
+    </visual>
+    <collision name="wall_ny">
+      <origin xyz="0.000000 -0.044000 0.035000" rpy="0 0 0"/>
+      <geometry><box size="0.048000 0.030000 0.050000"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0 0 0.030000" rpy="0 0 0"/>
+      <mass value="10.000000"/>
+      <inertia ixx="0.1" ixy="0" ixz="0" iyy="0.1" iyz="0" izz="0.1"/>
+    </inertial>
+  </link>
+</robot>
