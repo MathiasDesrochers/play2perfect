@@ -33,7 +33,7 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--tolerance", type=float, default=0.01)
     ap.add_argument("--min-episode-steps", type=int, default=100)
-    ap.add_argument("--max-steps", type=int, default=2000)
+    ap.add_argument("--max-steps", type=int, default=10000)
     ap.add_argument("--poselog", default=None, help="dir: env 0's first episode, for Blender")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -77,6 +77,13 @@ def main() -> int:
             done_once[ids] = True
         step += 1
     wall = time.time() - t0
+    # A reached goal restarts their episode timer, so a few envs may still be in
+    # their first episode at max_steps: count them at their current goals (a
+    # lower bound) and report how many.
+    unfinished = ~done_once
+    first_goals[unfinished] = env._successes[unfinished].long()
+    first_len[unfinished] = step
+    counted = torch.ones_like(done_once)
 
     def stats(mask):
         m = int(mask.sum())
@@ -91,7 +98,7 @@ def main() -> int:
             "max_goals": int(g.max()),
         }
 
-    valid = done_once & (first_len >= args.min_episode_steps)
+    valid = counted & (first_len >= args.min_episode_steps)
     res = {
         "set": args.set,
         "checkpoint": args.checkpoint,
@@ -100,9 +107,10 @@ def main() -> int:
         "tolerance_m": args.tolerance,
         "episode_length_steps": int(env.max_episode_length),
         "finished_first_episode": int(done_once.sum()),
-        "all": stats(done_once),
+        "unfinished_at_max_steps": int(unfinished.sum()),
+        "all": stats(counted),
         "excluding_short": stats(valid),
-        "short_episodes": int((done_once & ~valid).sum()),
+        "short_episodes": int((counted & ~valid).sum()),
         "termination_reasons_first_episode": reasons,
         "steps": step,
         "wall_s": round(wall, 1),
