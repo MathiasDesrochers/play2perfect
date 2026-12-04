@@ -124,6 +124,9 @@ class PoseLog:
     def add(self):
         e, i = self.env, self.i
         o = e.scene.env_origins[i]
+        if not self.rec["body_pos"] and hasattr(e, "hole_pos"):
+            # the fixture as it is now: a reset later in the log would move it
+            self.hole0 = e.hole_pos[i].tolist()
         self.rec["body_pos"].append((e.robot.data.body_pos_w[i] - o).cpu().numpy().copy())
         self.rec["body_quat"].append(e.robot.data.body_quat_w[i].cpu().numpy().copy())
         self.rec["object_pos"].append((e.object.data.root_pos_w[i] - o).cpu().numpy().copy())
@@ -143,6 +146,8 @@ class PoseLog:
                             **{k: np.stack(v) for k, v in self.rec.items()})
         table_top = float(e._table_z_per_env[i] + e._table_half_height)
         txy = [float(v) for v in e.cfg.reset.table_reset_xy]
+        if fixture_pos is not None and getattr(self, "hole0", None) is not None:
+            fixture_pos = self.hole0
         hole = list(fixture_pos) if fixture_pos is not None else [txy[0], txy[1], table_top]
         robot_urdf = Path(e.cfg.assets.robot_urdf)
         if not robot_urdf.is_absolute():
