@@ -72,6 +72,7 @@ def main() -> int:
         def place_and_run(rel_pos, rel_q_wxyz, label, steps=60):
             env.reset()
             env._replay_target_lab_order = env._cur_targets.clone()
+            env._prev_episode_successes[:] = 0
             hole_p = env.hole_pos + origins
             hole_q = env.hole_quat_wxyz
             p, q = combine_frame_transforms(hole_p, hole_q, rel_pos, rel_q_wxyz)
@@ -82,14 +83,30 @@ def main() -> int:
                 log.add()
             succ_max = torch.zeros(n, dtype=torch.long, device=dev)
             kp_min = torch.full((n,), 1e9, device=dev)
+            first_success = torch.full((n,), -1, dtype=torch.long, device=dev)
+            done_any = torch.zeros(n, dtype=torch.bool, device=dev)
+            p_last = p.clone()
+            up_last = torch.ones(n, device=dev)
             for k in range(steps):
-                env.step(zero_act)
-                succ_max = torch.maximum(succ_max, env._successes.long())
-                kp_min = torch.minimum(kp_min, env._keypoints_max_dist)
-                if log is not None:
+                _o, _r, term, trunc, _x = env.step(zero_act)
+                done = (term | trunc).bool()
+                # A success can end the episode in the same step (their retract rule:
+                # the hand is already away), and the auto-reset zeroes _successes;
+                # the env keeps the finished episode's count in _prev_episode_successes.
+                s_now = torch.where(done, env._prev_episode_successes.long(), env._successes.long())
+                s_now = torch.where(done_any, torch.zeros_like(s_now), s_now)
+                newly = (s_now >= 1) & (first_success < 0)
+                first_success[newly] = k + 1
+                succ_max = torch.maximum(succ_max, s_now)
+                kp_min = torch.where(done_any, kp_min, torch.minimum(kp_min, env._keypoints_max_dist))
+                live = ~(done_any | done)
+                p_last = torch.where(live.unsqueeze(-1), env.object.data.root_pos_w, p_last)
+                up_last = torch.where(live, matrix_from_quat(env.object.data.root_quat_w)[:, 2, 2], up_last)
+                done_any |= done
+                if log is not None and not bool(done_any[0]):
                     log.add()
-            moved = ((env.object.data.root_pos_w - p).norm(dim=-1))
-            up = matrix_from_quat(env.object.data.root_quat_w)[:, 2, 2]
+            moved = ((p_last - p).norm(dim=-1))  # up to each env's episode end
+            up = up_last
             if log is not None:
                 res.setdefault("poselogs", []).append(log.save(
                     f"{args.poselog}_{label}", env._pih_object_urdf_abs, env._pih_receptive_urdf_abs,
@@ -98,6 +115,8 @@ def main() -> int:
             return {
                 "label": label,
                 "envs_with_success": int((succ_max >= 1).sum()),
+                "first_success_step": [int(first_success.max()), int(first_success.min())] if bool((first_success >= 0).any()) else None,
+                "episodes_ended": int(done_any.sum()),
                 "of": n,
                 "min_keypoint_dist_mm": [round(float(kp_min.min()) * 1000, 2), round(float(kp_min.max()) * 1000, 2)],
                 "tolerance_mm": round(float(env._keypoint_success_tolerance_m()[0]) * 1000, 2),
