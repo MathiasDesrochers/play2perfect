@@ -4,7 +4,7 @@
 #   bash repro/mem_watchdog.sh <session_id> <log_file> [min_GB]
 SID=$1; LOG=$2; MIN=${3:-6}
 echo "$(date -Is) watchdog on session $SID, min ${MIN} GB" >> "$LOG"
-while pgrep -s "$SID" >/dev/null; do
+while pgrep -s "$SID" | grep -vqx -e "$$" -e "$BASHPID"; do
   avail=$(awk '/MemAvailable/{print int($2/1048576)}' /proc/meminfo)
   if [ "$avail" -lt "$MIN" ]; then
     echo "$(date -Is) MemAvailable ${avail} GB < ${MIN}: killing session $SID: $(ps -o pid=,rss=,args= -s $SID | cut -c1-120 | tr '\n' ';')" >> "$LOG"
