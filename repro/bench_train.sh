@@ -27,7 +27,7 @@ nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader >> "$
 t0=$(date +%s)
 run_py -u isaacsimenvs/train.py --task $TASK --agent rl_games_sapg_cfg_entry_point --headless \
   env.scene.num_envs=$N agent.params.config.max_epochs=$EP agent.params.config.save_frequency=100000 \
-  "${EXTRA[@]}" hydra.run.dir="$OUT/run" > "$OUT/train.log" 2>&1
+  "${EXTRA[@]}" "${@:5}" hydra.run.dir="$OUT/run" > "$OUT/train.log" 2>&1
 rc=$?
 kill $MON 2>/dev/null
 t1=$(date +%s)
