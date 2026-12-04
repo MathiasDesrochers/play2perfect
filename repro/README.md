@@ -14,3 +14,4 @@ Run on hawaii (or inside hormoz's container) after `. $P2P/env.sh`, with this wo
 - `stage2.sh <out> <num_envs> <hours> <play|scratch>`: their Stage 2 training on tight_insertion (SAPG) from their play checkpoint or from scratch, stopped at the budget.
 - `eval_ckpts.sh <stage2_out> <num_envs> <seed>`: every saved checkpoint of that run through `eval_batch.py`, with its hours since the start, for the time to solve.
 - `mem_watchdog.sh <session> <log> [min_GB]`: kills one session of ours if host MemAvailable drops under 6 GB (hormoz's RAM rule).
+- `record_beam_success.sh <out>`: tries step 2 start poses from a fixed list until both beam steps succeed (a "picked" success clip).
