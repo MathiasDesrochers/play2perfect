@@ -105,6 +105,14 @@ def main() -> int:
     table_top = env._table_z_per_env + env._table_half_height  # env-local z
     size = env._object_scale_per_env * env.cfg.reward.object_base_size  # (n,3) metric bbox
     targets = env._cur_targets.clone()
+    # Corners of the object's collision boxes in its frame (the stepped block
+    # isn't its bounding box): rest height = its lowest corner above the table.
+    if args.problem:
+        corners = _isaac.box_corners_local(env._pih_object_urdf_abs)
+    else:
+        import itertools
+        sg = torch.tensor(list(itertools.product((-0.5, 0.5), repeat=3)), device=dev)
+        corners = sg.unsqueeze(0) * size.unsqueeze(1)  # (n, 8, 3)
 
     log = _isaac.PoseLog(env, 0)
     nstep = [0]
@@ -136,10 +144,13 @@ def main() -> int:
         hold_and_step(int(round(2.0 / env.physics_dt)))
         pos2 = env.object.data.root_pos_w - origins
         q2 = env.object.data.root_quat_w
-        half = _isaac.vertical_half_extent(size, q2)
-        start["after_2s_rest_minus_half_extent_mm"] = [
-            round(float(v) * 1000, 2) for v in ((pos2[:, 2] - table_top - half).min(), (pos2[:, 2] - table_top - half).max())
+        low = _isaac.lowest_point_z(pos2, q2, corners) - table_top
+        on_tab = (pos2[:, :2].abs() < torch.tensor([0.2375, 0.2], device=dev)).all(-1)
+        start["after_2s_lowest_point_above_table_mm"] = [
+            round(float(v) * 1000, 2) for v in (low[on_tab].min(), low[on_tab].max())
         ]
+        start["after_2s_on_table"] = int(on_tab.sum())
+        start["start_no_spot_envs"] = int(getattr(env, "_p2p_start_no_spot", -1))
         start["after_2s_body_z_dot_world_z"] = [round(float(v), 4) for v in (matrix_from_quat(q2)[:, 2, 2].min(), matrix_from_quat(q2)[:, 2, 2].max())]
         start["after_2s_fixture_moved_mm"] = round(float((env.hole.data.root_pos_w[:, 2] - origins[:, 2] - hole_z).abs().max()) * 1000, 4)
         res["env_start"] = start
@@ -182,14 +193,13 @@ def main() -> int:
     P = torch.stack(ps)  # (tail, n, 3)
     rng = (P.max(0).values - P.min(0).values).norm(dim=-1)
     q = env.object.data.root_quat_w
-    half = _isaac.vertical_half_extent(size, q)
-    rest = P[-1, :, 2] - table_top - half  # >0 floating, <0 sunk
+    rest = _isaac.lowest_point_z(P[-1], q, corners) - table_top  # >0 floating, <0 sunk
     on_table = (P[-1, :, :2].abs() < torch.tensor([0.2375, 0.2], device=dev)).all(-1)
     res["drop"] = {
         "placed_away_from_hand_and_fixture": int(ok.sum()),
         "settle_s": args.settle_s,
         "on_table": int(on_table.sum()),
-        "rest_minus_half_extent_mm": {
+        "lowest_point_above_table_mm": {
             "min": round(float(rest[on_table].min()) * 1000, 2),
             "max": round(float(rest[on_table].max()) * 1000, 2),
             "mean": round(float(rest[on_table].mean()) * 1000, 3),

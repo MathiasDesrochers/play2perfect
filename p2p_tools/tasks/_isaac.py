@@ -176,3 +176,35 @@ def vertical_half_extent(size_xyz, quat_wxyz):
 
     R = matrix_from_quat(quat_wxyz)  # (N,3,3)
     return 0.5 * (R[:, 2, :].abs() * size_xyz).sum(-1)
+
+
+def box_corners_local(urdf_path):
+    """(K, 3) corners of every collision box of a one-link URDF, in the link frame."""
+    import itertools
+    import xml.etree.ElementTree as ET
+
+    pts = []
+    for col in ET.parse(str(urdf_path)).getroot().iter("collision"):
+        box = col.find("geometry/box")
+        if box is None:
+            continue
+        o = col.find("origin")
+        c = [float(v) for v in o.get("xyz", "0 0 0").split()] if o is not None else [0.0] * 3
+        sz = [float(v) for v in box.get("size").split()]
+        for sgn in itertools.product((-0.5, 0.5), repeat=3):
+            pts.append([c[k] + sgn[k] * sz[k] for k in range(3)])
+    return pts
+
+
+def lowest_point_z(pos, quat_wxyz, corners_local):
+    """Lowest world z of the object's collision boxes: (n,). corners_local (n,K,3) or (K,3)."""
+    import torch
+    from isaaclab.utils.math import quat_apply
+
+    c = torch.as_tensor(corners_local, dtype=pos.dtype, device=pos.device)
+    if c.dim() == 2:
+        c = c.unsqueeze(0).expand(pos.shape[0], -1, -1)
+    K = c.shape[1]
+    q = quat_wxyz.unsqueeze(1).expand(-1, K, -1).reshape(-1, 4)
+    w = quat_apply(q, c.reshape(-1, 3)).reshape(-1, K, 3) + pos.unsqueeze(1)
+    return w[..., 2].min(dim=1).values

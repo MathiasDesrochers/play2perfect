@@ -329,15 +329,6 @@ class PreciseAssemblyEnv(PlayEnv):
         # cfg.reset.fixed_start_pose when set, otherwise samples
         # cfg.reset.reset_position_noise_x/y/z + random_orientation. We do not
         # override it here.
-        # P2P-LEAP: except when the problem sets its own start pose
-        # (Problem.start_quat_xyzw, e.g. flipblock starts step up).
-        if (
-            getattr(self._pih_problem, "start_quat_xyzw", None) is not None
-            and self.cfg.reset.fixed_start_pose is None
-        ):
-            start_ids = env_ids[~is_random_goal]
-            if start_ids.numel() > 0:
-                self._apply_problem_start_pose(start_ids)
 
         # hole_x_range / hole_y_range are relative to the table centre (reset.table_reset_xy):
         # (0, 0) for the Kuka's table, the real setup's for the Flexiv's.
@@ -351,6 +342,16 @@ class PreciseAssemblyEnv(PlayEnv):
             hole_y_min, hole_y_max
         )
         self.hole_pos[env_ids, 2] = table_top_z + self._pih_hole_z_offset
+        # P2P-LEAP: a problem with its own start pose (Problem.start_quat_xyzw,
+        # e.g. flipblock starts step up) places the object here, clear of the
+        # fixture (it may move the fixture within its range to make room).
+        if (
+            getattr(self._pih_problem, "start_quat_xyzw", None) is not None
+            and self.cfg.reset.fixed_start_pose is None
+        ):
+            start_ids = env_ids[~is_random_goal]
+            if start_ids.numel() > 0:
+                self._apply_problem_start_pose(start_ids)
         if is_random_goal.any():
             rg_ids = env_ids[is_random_goal]
             self.hole_pos[rg_ids, 0:2] = 0.0
@@ -428,44 +429,97 @@ class PreciseAssemblyEnv(PlayEnv):
         self._clear_goal_trackers(env_ids)
         self._write_goal_pose(env_ids, is_first_goal=True)
 
-    def _apply_problem_start_pose(self, env_ids: torch.Tensor) -> None:
-        """P2P-LEAP: place the object in the problem's own start pose.
+    def _fixture_and_table_extents(self):
+        """(fixture half-extents xy, table half-extents xy), from the URDFs' boxes."""
+        if not hasattr(self, "_p2p_extents"):
+            import xml.etree.ElementTree as ET
 
-        x, y are sampled as Play's reset does (table_reset_xy + uniform noise);
-        z is ``start_height_above_table`` above this env's table top; the
-        orientation is a uniform yaw about world z applied on top of
-        ``start_quat_xyzw``. Robot-independent.
+            def box_half_xy(path):
+                lo, hi = [1e9, 1e9], [-1e9, -1e9]
+                for col in ET.parse(str(path)).getroot().iter("collision"):
+                    box = col.find("geometry/box")
+                    if box is None:
+                        continue
+                    o = col.find("origin")
+                    c = [float(v) for v in o.get("xyz", "0 0 0").split()] if o is not None else [0.0] * 3
+                    sz = [float(v) for v in box.get("size").split()]
+                    for k in range(2):
+                        lo[k] = min(lo[k], c[k] - sz[k] / 2)
+                        hi[k] = max(hi[k], c[k] + sz[k] / 2)
+                return [max(abs(lo[k]), abs(hi[k])) for k in range(2)]
+
+            self._p2p_extents = (
+                box_half_xy(self._pih_receptive_urdf_abs),
+                box_half_xy(_resolve_asset_path(self.cfg.assets.table_urdf)),
+            )
+        return self._p2p_extents
+
+    def _apply_problem_start_pose(self, env_ids: torch.Tensor) -> None:
+        """P2P-LEAP: place the object in the problem's own start pose, clear of the fixture.
+
+        Orientation: a uniform yaw about world z on top of ``start_quat_xyzw``;
+        z: ``start_height_above_table`` above this env's table top. x, y: on
+        the table (the object's bounding circle inside its edges), outside the
+        fixture's footprint grown by that circle + 5 mm. Up to 64 tries per
+        env; an env that finds no spot gets its fixture resampled within
+        hole_x/y_range (the fixture is written after this). Robot-independent.
         """
         problem = self._pih_problem
-        rcfg = self.cfg.reset
+        pih_cfg = self.cfg.precise_assembly
         n = env_ids.numel()
+        dev = self.device
         env_origins = self.scene.env_origins[env_ids]
-        noise = torch.empty(n, 2, device=self.device).uniform_(-1.0, 1.0)
+        (fx, fy), (tx, ty) = self._fixture_and_table_extents()
+        r_obj = 0.5 * float(
+            torch.tensor(self._pih_object_scale).norm() * self.cfg.reward.object_base_size
+        )
+        table_x, table_y = (float(v) for v in self.cfg.reset.table_reset_xy)
+        ax, ay = max(tx - r_obj, 0.0), max(ty - r_obj, 0.0)
+        ex, ey = fx + r_obj + 0.005, fy + r_obj + 0.005
+        if float(pih_cfg.hole_yaw_range_deg) > 0.0:  # a turned fixture: use its circle
+            ex = ey = (fx * fx + fy * fy) ** 0.5 + r_obj + 0.005
+        xy = torch.zeros(n, 2, device=dev)
+        found = torch.zeros(n, dtype=torch.bool, device=dev)
+        hx0, hx1 = (float(v) for v in pih_cfg.hole_x_range)
+        hy0, hy1 = (float(v) for v in pih_cfg.hole_y_range)
+        for attempt in range(8):
+            hole_xy = self.hole_pos[env_ids, 0:2]
+            cand = torch.stack(
+                (
+                    table_x + torch.empty(n, 64, device=dev).uniform_(-ax, ax),
+                    table_y + torch.empty(n, 64, device=dev).uniform_(-ay, ay),
+                ),
+                -1,
+            )
+            d = (cand - hole_xy.unsqueeze(1)).abs()
+            ok = (d[..., 0] > ex) | (d[..., 1] > ey)
+            first = ok.float().argmax(dim=1)
+            has = ok.any(dim=1) & ~found
+            xy[has] = cand[has, first[has]]
+            found |= has
+            if bool(found.all()):
+                break
+            redo = env_ids[~found]
+            m = redo.numel()
+            self.hole_pos[redo, 0] = table_x + torch.empty(m, device=dev).uniform_(hx0, hx1)
+            self.hole_pos[redo, 1] = table_y + torch.empty(m, device=dev).uniform_(hy0, hy1)
         table_top_z = self._table_z_per_env[env_ids] + self._table_half_height
-        pos_local = torch.stack(
-            (
-                float(rcfg.table_reset_xy[0]) + noise[:, 0] * rcfg.reset_position_noise_x,
-                float(rcfg.table_reset_xy[1]) + noise[:, 1] * rcfg.reset_position_noise_y,
-                table_top_z + float(problem.start_height_above_table),
-            ),
-            dim=-1,
+        pos_local = torch.cat(
+            [xy, (table_top_z + float(problem.start_height_above_table)).unsqueeze(-1)], -1
         )
         q0 = torch.as_tensor(
-            problem.start_quat_xyzw, dtype=torch.float32, device=self.device
+            problem.start_quat_xyzw, dtype=torch.float32, device=dev
         ).unsqueeze(0)
         q0_wxyz = _xyzw_to_wxyz(q0).expand(n, -1)
         yaw_range = float(problem.start_yaw_range_deg) * (math.pi / 180.0)
-        yaw = (torch.rand(n, device=self.device) * 2.0 - 1.0) * yaw_range
-        z_axis = torch.tensor(
-            [0.0, 0.0, 1.0], device=self.device, dtype=torch.float32
-        ).expand(n, -1)
+        yaw = (torch.rand(n, device=dev) * 2.0 - 1.0) * yaw_range
+        z_axis = torch.tensor([0.0, 0.0, 1.0], device=dev, dtype=torch.float32).expand(n, -1)
         quat = quat_mul(quat_from_angle_axis(yaw, z_axis), q0_wxyz)
         pose = torch.cat([pos_local + env_origins, quat], dim=-1)
         self.object.write_root_pose_to_sim(pose, env_ids=env_ids)
-        self.object.write_root_velocity_to_sim(
-            torch.zeros(n, 6, device=self.device), env_ids=env_ids
-        )
+        self.object.write_root_velocity_to_sim(torch.zeros(n, 6, device=dev), env_ids=env_ids)
         self._object_init_z[env_ids] = pos_local[:, 2]
+        self._p2p_start_no_spot = int((~found).sum())
 
     def _write_goal_pose(self, env_ids: torch.Tensor, is_first_goal: bool = False) -> None:
         n = env_ids.numel()
