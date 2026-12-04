@@ -2,7 +2,7 @@
 
 Two files, both NumPy `.npz` (`np.load(path)`), SI units, quaternions **wxyz**, positions in the **world
 frame with the env origin removed** (Play's frame: table top at z = 0.53 m, table centre at (0, 0); the
-robot's base at `robot_base` = (0, 0.45, 0.5), base orientation identity).
+robot's base at `robot_base` = (0, 0.4, 0.2), base orientation identity).
 
 ## `scripted_close_lift_plan.npz` (the motion; made by `scripts/franka_leap/plan_close_lift.py`, Kit-free)
 | key | shape | what |

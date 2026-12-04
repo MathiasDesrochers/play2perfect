@@ -4,8 +4,8 @@
 #
 # Intentional differences from PreciseAssembly.yaml:
 #   * `robot` — selects robots.FRANKA_LEAP (gains, palm/fingertip bodies, joint order, 4 fingertips,
-#     the robot base moved to (0, 0.45, 0.5): from the Kuka's (0, 0.8, 0) the Panda reaches only
-#     12 of 180 workspace points palm-down; from there all of them)
+#     the robot base moved to (0, 0.4, 0.2): from the Kuka's (0, 0.8, 0) the Panda reaches only
+#     86 of 180 workspace points; from there all of them: robots.py)
 #   * `action_space` — 23 (7 arm + 16 hand) instead of 29; the env recomputes it from the robot
 #   * `assets.robot_urdf` — assets/urdf/franka_leap/franka_leap.urdf
 #   * `reward.fingertip_distance_from_pad` — measured from the fingertip pads (the env cfg class sets it; the yaml has no reward.fingertip_distance_from_pad key)

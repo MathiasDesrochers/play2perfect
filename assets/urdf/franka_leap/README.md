@@ -30,5 +30,5 @@ python scripts/franka_leap/build_urdf.py --fer $E/fer_nohand.urdf --fer-meshes $
   --leap-urdf $E/src/LEAP_Hand_Sim/assets/leap_hand/robot.urdf --dexsuite ~/p2p-leap/Dexsuite/dexsuite --out assets/urdf/franka_leap
 python scripts/franka_leap/check_kinematics.py --dexsuite ~/p2p-leap/Dexsuite/dexsuite \
   --leap-urdf $E/src/LEAP_Hand_Sim/assets/leap_hand/robot.urdf --out <report.json>
-python scripts/franka_leap/default_pose.py --kinematics <report.json> --out <default_pose.json> --base 0 0.45 0.5
+python scripts/franka_leap/default_pose.py --kinematics <report.json> --out <default_pose.json> --base 0 0.4 0.2
 ```

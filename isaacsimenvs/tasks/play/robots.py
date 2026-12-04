@@ -495,13 +495,16 @@ FRANKA_LEAP = RobotSpec(
     # Palm facing the table, the palm centre on the KUKA's at their default pose, fingers the way
     # the Sharpa's point (scripts/franka_leap/default_pose.py, by IK).
     arm_default_joint_pos={
-        "panda_joint1": -0.9918, "panda_joint2": -0.2743, "panda_joint3": -0.6808,
-        "panda_joint4": -2.8281, "panda_joint5": -0.3304, "panda_joint6": 2.5882,
-        "panda_joint7": -0.2783,
+        "panda_joint1": -0.9077, "panda_joint2": -0.9044, "panda_joint3": -0.4547,
+        "panda_joint4": -2.4091, "panda_joint5": -0.3525, "panda_joint6": 1.5582,
+        "panda_joint7": -0.114,
     },
-    # Moved from the KUKA's (0, 0.8, 0): from there the Panda reaches only 12 of 180 workspace
-    # points palm-down; from here all 180 (Play's goal volume, the object starts, the holes).
-    base_pos=(0.0, 0.45, 0.5),
+    # Moved from the KUKA's (0, 0.8, 0), the table and goals untouched (scripts/franka_leap/
+    # default_pose.py): the lowest base from which every point of Play's goal volume, the object
+    # starts and PreciseAssembly's holes is reached (starts and holes with the palm within 45 deg of
+    # down, goals with the palm not facing up: the overview's rule, 12-04) with the arm's centre line
+    # >= 8 cm from the table. From (0, 0.8, 0): 86 of 180 points by that rule.
+    base_pos=(0.0, 0.4, 0.2),
     self_collision_filter=_franka_leap_self_collision_filter(),
 )
 

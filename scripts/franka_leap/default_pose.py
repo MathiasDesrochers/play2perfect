@@ -76,7 +76,7 @@ class ArmChain:
         return T
 
 
-def ik(chain: ArmChain, base, target_pos, normal=(0, 0, -1), finger_dir=None, seeds=(), margin=0.02, reg=1e-3):
+def ik(chain: ArmChain, base, target_pos, normal=(0, 0, -1), finger_dir=None, seeds=(), margin=0.02, reg=1e-3, cone_deg=None):
     """Palm centre at target_pos, palm normal along `normal`, fingers along `finger_dir` (None: free).
     Returns (q, pos_err_mm, ang_err_deg)."""
     normal = np.asarray(normal, float)
@@ -85,7 +85,12 @@ def ik(chain: ArmChain, base, target_pos, normal=(0, 0, -1), finger_dir=None, se
     def res(q):
         T = chain.palm(q, base)
         p = T[:3, :3] @ chain.c + T[:3, 3]
-        r = [(p - target_pos) * 1e3, (T[:3, :3] @ PALM_NORMAL_LOCAL - normal) * 57.3]
+        n = T[:3, :3] @ PALM_NORMAL_LOCAL
+        if cone_deg is None:
+            r = [(p - target_pos) * 1e3, (n - normal) * 57.3]
+        else:  # the palm normal anywhere within cone_deg of `normal`
+            ang = math.degrees(math.acos(np.clip(n @ normal, -1, 1)))
+            r = [(p - target_pos) * 1e3, [max(0.0, ang - cone_deg)]]
         if finger_dir is not None:
             r.append((T[:3, :3] @ FINGER_DIR_LOCAL - finger_dir) * 57.3)
         r.append((q - DEXSUITE_HOME) * reg * 57.3)
@@ -97,6 +102,8 @@ def ik(chain: ArmChain, base, target_pos, normal=(0, 0, -1), finger_dir=None, se
         T = chain.palm(sol.x, base)
         pe = np.linalg.norm(T[:3, :3] @ chain.c + T[:3, 3] - target_pos) * 1e3
         ae = math.degrees(math.acos(np.clip(T[:3, :3] @ PALM_NORMAL_LOCAL @ normal, -1, 1)))
+        if cone_deg is not None:
+            ae = max(0.0, ae - cone_deg)
         if finger_dir is not None:
             ae = max(ae, math.degrees(math.acos(np.clip(T[:3, :3] @ FINGER_DIR_LOCAL @ finger_dir, -1, 1))))
         if best is None or pe + ae < best[1] + best[2]:
@@ -134,26 +141,65 @@ def reach_points():
     return {"goal_volume": goals, "object_starts": starts, "holes": holes}
 
 
-def reach(chain, base, pts, tol_mm=1.0, tol_deg=1.0, early_stop=False):
-    """IK at every point, farthest from the base first; early_stop: return at the first miss."""
+#: The overview's reach criterion (12-04): starts and holes with the palm within 45 deg of straight down
+#: (grasps from above, insertions); goals with the palm anywhere from down to sideways (not facing up).
+RELAXED_CONES = {"object_starts": 45.0, "holes": 45.0, "goal_volume": 90.0}
+
+
+def reach(chain, base, pts, tol_mm=1.0, tol_deg=1.0, early_stop=False, criterion="down"):
+    """IK at every point, farthest from the base first; early_stop: return at the first miss.
+    criterion "down": palm straight down, yaw free; "relaxed": RELAXED_CONES."""
     rng = np.random.default_rng(0)
     out = {}
     prev = DEXSUITE_HOME.copy()
     for k, ps in pts.items():
-        bad, worst_margin = [], np.inf
+        bad, worst_margin, sols = [], np.inf, []
         for p in sorted(ps, key=lambda p: -np.linalg.norm(p - base)):
             seeds = [prev, DEXSUITE_HOME] + [rng.uniform(chain.lower, chain.upper) for _ in range(4)]
-            q, pe, ae = ik(chain, base, p, seeds=seeds)
+            cone = RELAXED_CONES[k] if criterion == "relaxed" else None
+            q, pe, ae = ik(chain, base, p, seeds=seeds, cone_deg=cone)
             if pe < tol_mm and ae < tol_deg:
                 prev = q
+                sols.append(q)
                 worst_margin = min(worst_margin, float(np.min(np.minimum(q - chain.lower, chain.upper - q))))
             else:
                 bad.append({"point": p.tolist(), "pos_err_mm": pe, "ang_err_deg": ae})
                 if early_stop:
                     out[k] = {"points": len(ps), "unreachable": bad, "stopped_early": True}
                     return out
-        out[k] = {"points": len(ps), "unreachable": bad, "min_joint_margin_rad": worst_margin}
+        out[k] = {"points": len(ps), "unreachable": bad, "min_joint_margin_rad": worst_margin,
+                  "table_clearance_m": table_clearance(chain, base, sols)}
     return out
+
+
+#: Play's table box (table_narrow.urdf, 0.475 x 0.4 x 0.3 m, centred at (0, 0, 0.38)).
+TABLE_MIN, TABLE_MAX = np.array([-0.2375, -0.2, 0.23]), np.array([0.2375, 0.2, 0.53])
+
+
+def table_clearance(chain, base, sols, n_per_link=8):
+    """Smallest distance from the table box to the arm's centre line over the solutions: the base, the
+    link origins panda_link1 .. panda_link6 and points between them (the wrist and the hand have to come
+    near the table to grasp, so they're left out); the Panda's links are about 0.06 m in radius."""
+    best = np.inf
+    for q in sols:
+        T = make_tf(None, base)
+        pts = [T[:3, 3]]
+        i = 0
+        for origin, axis in chain.steps:
+            T = T @ origin
+            if axis is not None:
+                T = T @ make_tf(axis_angle_mat(axis, q[i]))
+                i += 1
+            pts.append(T[:3, 3])
+        pts = pts[:7]  # base, panda_link1 .. panda_link6
+        seg = []
+        for a, b in zip(pts[:-1], pts[1:]):
+            for t in np.linspace(0, 1, n_per_link):
+                seg.append(a + t * (b - a))
+        seg = np.array(seg)
+        d = np.linalg.norm(np.maximum(0, np.maximum(TABLE_MIN - seg, seg - TABLE_MAX)), axis=1)
+        best = min(best, float(d.min()))
+    return best
 
 
 def sharpa_knuckle_offsets():
@@ -187,9 +233,9 @@ def leap_knuckle_palm_center(offs) -> np.ndarray:
     return m + offs["along_finger"] * np.array([1.0, 0, 0]) + offs["palm_side"] * PALM_NORMAL_LOCAL         + offs["away_from_thumb"] * np.array([0.0, -1.0, 0])
 
 
-def _eval_base(palm_center, base, target, fdir):
+def _eval_base(palm_center, base, target, fdir, criterion="down"):
     chain = ArmChain(Urdf(FRANKA_URDF), palm_center)
-    r = reach(chain, base, reach_points())
+    r = reach(chain, base, reach_points(), criterion=criterion)
     rng = np.random.default_rng(1)
     d = ik(chain, base, target, finger_dir=fdir, seeds=[DEXSUITE_HOME] + [rng.uniform(chain.lower, chain.upper) for _ in range(10)])
     return base, r, d
@@ -204,6 +250,8 @@ def main():
     ap.add_argument("--ys", type=float, nargs="+", default=[0.8, 0.7, 0.6, 0.5])
     ap.add_argument("--zs", type=float, nargs="+", default=[0.0, 0.1, 0.2, 0.3])
     ap.add_argument("--jobs", type=int, default=6)
+    ap.add_argument("--criterion", choices=("down", "relaxed"), default="relaxed")
+    ap.add_argument("--clearance", type=float, default=0.08, help="arm centre line to table (m): link radius ~0.06 + margin")
     args = ap.parse_args()
     kin = json.loads(Path(args.kinematics).read_text())
     ref = kuka_reference()
@@ -226,20 +274,36 @@ def main():
     from multiprocessing import Pool
 
     with Pool(min(args.jobs, len(candidates))) as pool:
-        results = pool.starmap(_eval_base, [(palm_center, b, target, fdir) for b in candidates])
+        results = pool.starmap(_eval_base, [(palm_center, b, target, fdir, args.criterion) for b in candidates])
     tried = []
     for b, r, d in results:
         n_bad = sum(len(v["unreachable"]) for v in r.values())
         tried.append({"base": b.tolist(), "unreachable": n_bad,
                       "unreachable_by_set": {k: len(v["unreachable"]) for k, v in r.items()},
                       "min_joint_margin_rad": {k: v.get("min_joint_margin_rad") for k, v in r.items()},
+                      "table_clearance_m": {k: v.get("table_clearance_m") for k, v in r.items()},
                       "default_pose_err": [d[1], d[2]], "unreachable_points": r})
         print(f"base {np.round(b, 3)}: unreachable {n_bad} of {sum(len(v) for v in pts.values())} "
-              f"{tried[-1]['unreachable_by_set']}; default pose err {d[1]:.2f} mm {d[2]:.2f} deg", flush=True)
+              f"{tried[-1]['unreachable_by_set']} clearance {min(v for v in tried[-1]['table_clearance_m'].values() if v is not None):.3f} m; default pose err {d[1]:.2f} mm {d[2]:.2f} deg", flush=True)
     ok = [(t, res) for t, res in zip(tried, results) if t["default_pose_err"][0] < 1.0 and t["default_pose_err"][1] < 1.0]
     if not ok:
         raise SystemExit("no candidate base reaches the default pose")
-    t_best, (base, r, (q, pe, ae)) = min(ok, key=lambda tr: (tr[0]["unreachable"], np.linalg.norm(tr[1][0] - KUKA_BASE)))
+    if args.criterion == "relaxed":  # the overview's rule: all pass, the lowest base, then the most joint margin
+        margin = lambda t: min(v for v in t["min_joint_margin_rad"].values() if v is not None)
+        # ...among bases whose arm centre line stays CLEAR m from the table at every solution.
+        clear = lambda t: min(v for v in t["table_clearance_m"].values() if v is not None)
+        ok = [tr for tr in ok if clear(tr[0]) >= args.clearance] or ok
+        t_best, (base, r, (q, pe, ae)) = min(ok, key=lambda tr: (tr[0]["unreachable"], tr[1][0][2], -margin(tr[0])))
+    else:
+        t_best, (base, r, (q, pe, ae)) = min(ok, key=lambda tr: (tr[0]["unreachable"], np.linalg.norm(tr[1][0] - KUKA_BASE)))
+    # Both criteria at the chosen base.
+    both = {c: _eval_base(palm_center, base, target, fdir, c)[1] for c in ("down", "relaxed")}
+    both = {c: {"reached": sum(v["points"] - len(v["unreachable"]) for v in rr.values()),
+                "of": sum(v["points"] for v in rr.values()),
+                "by_set": {k: f'{v["points"] - len(v["unreachable"])}/{v["points"]}' for k, v in rr.items()},
+                "min_joint_margin_rad": {k: v.get("min_joint_margin_rad") for k, v in rr.items()},
+                "table_clearance_m": {k: v.get("table_clearance_m") for k, v in rr.items()}} for c, rr in both.items()}
+    print("chosen base", base, "both criteria", both, flush=True)
     for t in tried:
         del t["unreachable_points"]
 
@@ -257,6 +321,8 @@ def main():
         }
     link7_to_palm = np.linalg.inv(T7) @ Tp
     report = {
+        "criterion": args.criterion,
+        "chosen_base_both_criteria": both,
         "kuka_reference": ref,
         "base_search": tried,
         "robot_base": base.tolist(),
