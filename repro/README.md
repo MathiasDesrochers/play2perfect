@@ -13,3 +13,4 @@ Run on hawaii (or inside hormoz's container) after `. $P2P/env.sh`, with this wo
 - `record_videos.sh <out> [record|render|both]`: one rollout per task recorded with their `render_assembly_sequence.py --record-only` (beam steps 1 and 2 chained), rendered with their `blender_render_rollout.py` (Blender 4.5, Cycles on the GPU).
 - `stage2.sh <out> <num_envs> <hours> <play|scratch>`: their Stage 2 training on tight_insertion (SAPG) from their play checkpoint or from scratch, stopped at the budget.
 - `eval_ckpts.sh <stage2_out> <num_envs> <seed>`: every saved checkpoint of that run through `eval_batch.py`, with its hours since the start, for the time to solve.
+- `mem_watchdog.sh <session> <log> [min_GB]`: kills one session of ours if host MemAvailable drops under 6 GB (hormoz's RAM rule).
