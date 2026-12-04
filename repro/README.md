@@ -11,3 +11,5 @@ Run on hawaii (or inside hormoz's container) after `. $P2P/env.sh`, with this wo
 - `run_eval.sh <out> <num_envs> <seed> <problem>...`: `eval_batch.py` over several problems, one process each, a line per problem in `<out>/results.jsonl` (wall time, the card's peak memory, their RESULT_JSON). `P2P_CONTAINER=1` runs it in hormoz's container.
 - `bench_train.sh <out> <play|assembly> <num_envs> <epochs>`: their `train.py` with SAPG at one env count for a few epochs; median `fps total` (rl_games' env-steps/s) after epoch 5 and the card's peak memory, in `<out>/result.json`.
 - `record_videos.sh <out> [record|render|both]`: one rollout per task recorded with their `render_assembly_sequence.py --record-only` (beam steps 1 and 2 chained), rendered with their `blender_render_rollout.py` (Blender 4.5, Cycles on the GPU).
+- `stage2.sh <out> <num_envs> <hours> <play|scratch>`: their Stage 2 training on tight_insertion (SAPG) from their play checkpoint or from scratch, stopped at the budget.
+- `eval_ckpts.sh <stage2_out> <num_envs> <seed>`: every saved checkpoint of that run through `eval_batch.py`, with its hours since the start, for the time to solve.
