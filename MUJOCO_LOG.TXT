@@ -1,0 +1,16 @@
+WARNING Fri Dec  4 18:21:43 2026: Attach conflict when attaching 'leap_rh' to 'panda nohand', policy is 'warning'
+impratio: parent has 10, child has 100, keeping parent value
+cone: parent has 0 (default), child has 1, keeping parent value
+
+WARNING Fri Dec  4 18:21:50 2026: Attach conflict when attaching 'leap_rh' to 'panda nohand', policy is 'warning'
+impratio: parent has 10, child has 100, keeping parent value
+cone: parent has 0 (default), child has 1, keeping parent value
+
+WARNING Fri Dec  4 18:23:01 2026: Attach conflict when attaching 'leap_rh' to 'panda nohand', policy is 'warning'
+impratio: parent has 10, child has 100, keeping parent value
+cone: parent has 0 (default), child has 1, keeping parent value
+
+WARNING Fri Dec  4 18:24:38 2026: Attach conflict when attaching 'leap_rh' to 'panda nohand', policy is 'warning'
+impratio: parent has 10, child has 100, keeping parent value
+cone: parent has 0 (default), child has 1, keeping parent value
+
