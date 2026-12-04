@@ -62,7 +62,7 @@ def main() -> int:
     out = Path(args.out)
     tag = args.problem or f"play_{args.set}"
 
-    app = _isaac.boot(cameras=True)
+    app = _isaac.boot(cameras=False)
     import torch
     from isaaclab.utils.math import quat_from_angle_axis, random_orientation
 
@@ -76,8 +76,7 @@ def main() -> int:
     cfg = _isaac.load_cfg(task, args.num_envs, overrides, eval_dr_off=True, seed=args.seed)
     if args.problem:
         cfg.precise_assembly.random_goal_fraction = 0.0
-    _isaac.set_camera(cfg, eye=(0.55, -0.55, 0.85), lookat=(0.0, 0.0, 0.53))
-    env = _isaac.make_env(task, cfg, render=True)
+    env = _isaac.make_env(task, cfg, render=False)
     env.reset()
     dev = env.device
     n = env.num_envs
@@ -107,12 +106,18 @@ def main() -> int:
     size = env._object_scale_per_env * env.cfg.reward.object_base_size  # (n,3) metric bbox
     targets = env._cur_targets.clone()
 
+    log = _isaac.PoseLog(env, 0)
+    nstep = [0]
+
     def hold_and_step(steps, render_last=False):
-        for k in range(steps):
+        for _ in range(steps):
             env.robot.set_joint_position_target(targets)
             env.scene.write_data_to_sim()
-            env.sim.step(render=render_last and k == steps - 1)
+            env.sim.step(render=False)
             env.scene.update(dt=env.physics_dt)
+            nstep[0] += 1
+            if nstep[0] % 2 == 0:  # 60 Hz pose log of env 0 for the Blender still/clip
+                log.add()
 
     # --- 2. the env's own start (problems) -------------------------------------
     if args.problem:
@@ -196,31 +201,11 @@ def main() -> int:
     }
     print("[drop]", res["drop"], flush=True)
 
-    # --- 4. stills ---------------------------------------------------------------
-    stills = []
-    try:
-        from PIL import Image
-
-        imgs = []
-        for i in range(min(n, 4)):
-            env.viewport_camera_controller.set_view_env_index(i)
-            env.viewport_camera_controller.update_view_to_env()
-            for _ in range(3):
-                env.sim.render()
-            imgs.append(Image.fromarray(env.render()[..., :3]))
-        w, h = imgs[0].size
-        sheet = Image.new("RGB", (w * 2, h * ((len(imgs) + 1) // 2)))
-        for k, im in enumerate(imgs):
-            sheet.paste(im, ((k % 2) * w, (k // 2) * h))
-        sheet = sheet.resize((w, h * ((len(imgs) + 1) // 2) // 2))
-        p = out / f"T3_{tag}_still.png"
-        p.parent.mkdir(parents=True, exist_ok=True)
-        sheet.save(p)
-        stills.append(str(p))
-    except Exception as e:
-        print("[still] failed:", repr(e), flush=True)
-    res["stills"] = stills
-
+    # --- 4. env 0's poses through it all, for a Blender still/clip -------------
+    fix_urdf = env._pih_receptive_urdf_abs if args.problem else None
+    fix_pos = (env.hole_pos[0]).tolist() if args.problem else None
+    res["poselog"] = log.save(out / f"poselog_T3_{tag}", urdfs[0], fix_urdf, fix_pos,
+                              note=f"T3 {tag}: env start settle (problems) then drop, robot held")
     out.mkdir(parents=True, exist_ok=True)
     (out / f"T3_{tag}.json").write_text(json.dumps(res, indent=2))
     _isaac.emit(res)

@@ -1,10 +1,10 @@
 """T6 (Isaac): task 2's success test on scripted placements, and their play policy trying it.
 
     # A: scripted placements (robot held still, no policy)
-    p2p_isaac <wt> p2p_tools/tasks/isaac_flip_scoring.py --mode scripted --num-envs 16 --out D --clip D/t6_scripted.mp4
+    p2p_isaac <wt> p2p_tools/tasks/isaac_flip_scoring.py --mode scripted --num-envs 16 --out D --poselog D/poselog_T6
     # B: their play checkpoint on flipblock.tol4mm (not trained on it)
     p2p_isaac <wt> p2p_tools/tasks/isaac_flip_scoring.py --mode policy --checkpoint <play model.pth> \
-        --num-envs 64 --out D --clip D/t6_play_on_flip.mp4
+        --num-envs 64 --out D --poselog D/poselog_T8
 
 A: the env's own success logic (goal_mode finalGoalOnly, so the final pose is
 the only goal; force_consecutive_near_goal_steps, as their eval), env.step with
@@ -39,11 +39,11 @@ def main() -> int:
     ap.add_argument("--checkpoint", default=None)
     ap.add_argument("--num-envs", type=int, default=16)
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--clip", default=None)
+    ap.add_argument("--poselog", default=None, help="dir prefix: env 0 pose logs for Blender")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
-    app = _isaac.boot(cameras=bool(args.clip))
+    app = _isaac.boot(cameras=False)
     import torch
     from isaaclab.utils.math import combine_frame_transforms, matrix_from_quat, quat_from_angle_axis
 
@@ -56,13 +56,9 @@ def main() -> int:
         "env.termination.force_consecutive_near_goal_steps": True,
     }
     cfg = _isaac.load_cfg(_isaac.PA_TASK, args.num_envs, overrides, eval_dr_off=True, seed=args.seed)
-    if args.clip:
-        # Looking at the env's pocket area from the front-right.
-        _isaac.set_camera(cfg, eye=(0.6, -0.6, 0.9), lookat=(0.0, 0.0, 0.55))
-    env = _isaac.make_env(_isaac.PA_TASK, cfg, render=bool(args.clip))
+    env = _isaac.make_env(_isaac.PA_TASK, cfg, render=False)
     n, dev = env.num_envs, env.device
     origins = env.scene.env_origins
-    clip = _isaac.Clip(Path(args.clip), fps=30) if args.clip else None
     res = {"mode": args.mode, "problem": PROBLEM, "num_envs": n, "seed": args.seed, "goal_mode": goal_mode}
 
     if args.mode == "scripted":
@@ -81,16 +77,24 @@ def main() -> int:
             p, q = combine_frame_transforms(hole_p, hole_q, rel_pos, rel_q_wxyz)
             env.object.write_root_pose_to_sim(torch.cat([p, q], -1))
             env.object.write_root_velocity_to_sim(torch.zeros(n, 6, device=dev))
+            log = _isaac.PoseLog(env, 0) if args.poselog else None
+            if log is not None:
+                log.add()
             succ_max = torch.zeros(n, dtype=torch.long, device=dev)
             kp_min = torch.full((n,), 1e9, device=dev)
             for k in range(steps):
                 env.step(zero_act)
                 succ_max = torch.maximum(succ_max, env._successes.long())
                 kp_min = torch.minimum(kp_min, env._keypoints_max_dist)
-                if clip is not None and k % 2 == 0:
-                    clip.add(env)
+                if log is not None:
+                    log.add()
             moved = ((env.object.data.root_pos_w - p).norm(dim=-1))
             up = matrix_from_quat(env.object.data.root_quat_w)[:, 2, 2]
+            if log is not None:
+                res.setdefault("poselogs", []).append(log.save(
+                    f"{args.poselog}_{label}", env._pih_object_urdf_abs, env._pih_receptive_urdf_abs,
+                    env.hole_pos[0].tolist(), camera_eye=(0.32, -0.38, 0.28), camera_lookat=(0.0, 0.0, 0.03),
+                    note=f"T6 scripted {label}, env 0, robot held"))
             return {
                 "label": label,
                 "envs_with_success": int((succ_max >= 1).sum()),
@@ -124,6 +128,7 @@ def main() -> int:
         lifted = torch.zeros(n, dtype=torch.bool, device=dev)
         min_up = torch.ones(n, device=dev)
         up_trace0 = []
+        log = _isaac.PoseLog(env, 0) if args.poselog else None
         step = 0
         while step < 1500 and not bool(done_once.all()):
             action = player.get_action(obs, is_deterministic=True)
@@ -137,8 +142,8 @@ def main() -> int:
             lifted |= live & env._lifted_object
             if not bool(done_once[0]):
                 up_trace0.append(round(float(up[0]), 3))
-                if clip is not None and step % 2 == 0:
-                    clip.add(env)
+                if log is not None:
+                    log.add()
             newly = dones.reshape(-1).to(dev).bool() & ~done_once
             ids = torch.nonzero(newly, as_tuple=False).reshape(-1)
             if ids.numel():
@@ -160,8 +165,10 @@ def main() -> int:
                 "up_trace_every_30_steps": up_trace0[::30],
             },
         )
-    if clip is not None:
-        res["clip"] = clip.save()
+    if args.mode == "policy" and log is not None:
+        res["poselog"] = log.save(f"{args.poselog}_policy", env._pih_object_urdf_abs, env._pih_receptive_urdf_abs,
+                                  env.hole_pos[0].tolist(), camera_eye=(0.5, -0.6, 0.4), camera_lookat=(0.0, 0.0, 0.1),
+                                  note="T8 their play checkpoint on flipblock.tol4mm, env 0 first episode")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"T6_{args.mode}.json").write_text(json.dumps(res, indent=2))

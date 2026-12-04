@@ -92,53 +92,77 @@ def make_player(task: str, env, checkpoint: str, num_envs: int, agent: str = SAP
     return player, wrapped
 
 
-class Clip:
-    """Frames from env.render() (the viewer camera) to an .mp4."""
+def urdf_box_visuals(urdf_path):
+    """Box visuals of a one-link URDF as Blender-script entries {"tf": 4x4, "box": size}."""
+    import xml.etree.ElementTree as ET
 
-    def __init__(self, path: Path, fps: int = 30):
-        self.path = Path(path)
-        self.fps = fps
-        self.frames = []
+    import numpy as np
 
-    def add(self, env):
-        f = env.render()
-        if f is not None:
-            self.frames.append(f[..., :3].copy())
-
-    def save(self) -> str:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            import imageio.v2 as imageio
-
-            w = imageio.get_writer(str(self.path), fps=self.fps, codec="libx264", quality=7,
-                                   macro_block_size=8)
-            for f in self.frames:
-                w.append_data(f)
-            w.close()
-            return str(self.path)
-        except Exception as e:  # fall back to PNG frames + ffmpeg if imageio is missing
-            import subprocess
-
-            from PIL import Image
-
-            d = self.path.with_suffix("")
-            d.mkdir(parents=True, exist_ok=True)
-            for i, f in enumerate(self.frames):
-                Image.fromarray(f).save(d / f"{i:05d}.png")
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(self.fps), "-i",
-                            str(d / "%05d.png"), "-pix_fmt", "yuv420p", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
-                            str(self.path)], check=True)
-            print(f"[clip] imageio failed ({e}); wrote with ffmpeg", flush=True)
-            return str(self.path)
+    out = []
+    for vis in ET.parse(str(urdf_path)).getroot().findall("link/visual"):
+        box = vis.find("geometry/box")
+        if box is None:
+            continue
+        o = vis.find("origin")
+        t = np.eye(4)
+        if o is not None:
+            t[:3, 3] = [float(v) for v in o.get("xyz", "0 0 0").split()]
+        out.append({"tf": t.tolist(), "box": [float(v) for v in box.get("size").split()]})
+    return out
 
 
-def still(env, path: Path):
-    from PIL import Image
+class PoseLog:
+    """Per-step env-local poses of one env (robot bodies, object), written in the
+    format evaluation/blender_render_rollout.py replays (plan.json + rollout_0.npz).
+    Isaac's own camera crashes Kit at boot on hawaii (no display), so clips are
+    rendered from these logs in Blender."""
 
-    f = env.render()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(f[..., :3]).save(path)
-    return str(path)
+    def __init__(self, env, env_id: int = 0):
+        self.env, self.i = env, int(env_id)
+        self.rec = {"body_pos": [], "body_quat": [], "object_pos": [], "object_quat": []}
+
+    def add(self):
+        e, i = self.env, self.i
+        o = e.scene.env_origins[i]
+        self.rec["body_pos"].append((e.robot.data.body_pos_w[i] - o).cpu().numpy().copy())
+        self.rec["body_quat"].append(e.robot.data.body_quat_w[i].cpu().numpy().copy())
+        self.rec["object_pos"].append((e.object.data.root_pos_w[i] - o).cpu().numpy().copy())
+        self.rec["object_quat"].append(e.object.data.root_quat_w[i].cpu().numpy().copy())
+
+    def __len__(self):
+        return len(self.rec["body_pos"])
+
+    def save(self, out_dir, object_urdf, fixture_urdf=None, fixture_pos=None,
+             camera_eye=(0.45, -0.55, 0.35), camera_lookat=(0.0, 0.0, 0.05), hold_end_s=1.0, note=""):
+        import numpy as np
+
+        e, i = self.env, self.i
+        out = Path(out_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(out / "rollout_0.npz", body_names=np.array(e.robot.body_names),
+                            **{k: np.stack(v) for k, v in self.rec.items()})
+        table_top = float(e._table_z_per_env[i] + e._table_half_height)
+        txy = [float(v) for v in e.cfg.reset.table_reset_xy]
+        hole = list(fixture_pos) if fixture_pos is not None else [txy[0], txy[1], table_top]
+        robot_urdf = Path(e.cfg.assets.robot_urdf)
+        if not robot_urdf.is_absolute():
+            robot_urdf = REPO / robot_urdf
+        plan = {
+            "note": note,
+            "table_xy": txy, "table_top": table_top, "table_size": [0.475, 0.4],
+            "hole_pos": hole,
+            "base_meshes": urdf_box_visuals(fixture_urdf) if fixture_urdf else [],
+            "stages": [{"visuals": urdf_box_visuals(object_urdf)}],
+            "camera": {"eye": list(camera_eye), "lookat": list(camera_lookat), "orbit_deg": 20.0},
+            "fps": 60, "hold_end_s": hold_end_s,
+            "robot_urdf": str(robot_urdf.resolve()),
+        }
+        (out / "plan.json").write_text(json.dumps(plan, indent=1))
+        return str(out)
+
+
+def still(*_a, **_k):
+    raise RuntimeError("no Isaac camera on hawaii: render a PoseLog in Blender instead")
 
 
 def emit(result: dict):

@@ -1,7 +1,7 @@
-"""T4 (Isaac): their play checkpoint on an object set, N first-episode trials.
+"""T4 (Isaac): their play checkpoint on an object set, N first-episode trials (default 640 envs: >= 500 valid, decision 8).
 
     p2p_isaac <wt> p2p_tools/tasks/eval_play.py --set blocks --checkpoint <play model.pth> \
-        --num-envs 500 --seed 42 --out D [--clip D/clip.mp4]
+        --num-envs 640 --seed 42 --out D [--poselog D/poselog]
 
 Their eval conventions (evaluation/eval_offline.py): deterministic policy, DR
 off (EVAL_DR_OFF_OVERRIDES), each env's FIRST episode is one i.i.d. trial; the
@@ -29,16 +29,16 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--set", required=True, help="blocks | default")
     ap.add_argument("--checkpoint", required=True)
-    ap.add_argument("--num-envs", type=int, default=500)
+    ap.add_argument("--num-envs", type=int, default=640)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--tolerance", type=float, default=0.01)
     ap.add_argument("--min-episode-steps", type=int, default=100)
     ap.add_argument("--max-steps", type=int, default=2000)
-    ap.add_argument("--clip", default=None, help="mp4 path: env 0's first episode")
+    ap.add_argument("--poselog", default=None, help="dir: env 0's first episode, for Blender")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
-    app = _isaac.boot(cameras=bool(args.clip))
+    app = _isaac.boot(cameras=False)
     import torch
 
     torch.manual_seed(args.seed)
@@ -50,9 +50,7 @@ def main() -> int:
         "env.termination.force_consecutive_near_goal_steps": True,
     }
     cfg = _isaac.load_cfg(_isaac.PLAY_TASK, args.num_envs, overrides, eval_dr_off=True, seed=args.seed)
-    if args.clip:
-        _isaac.set_camera(cfg, eye=(0.75, -0.75, 1.0), lookat=(0.0, 0.0, 0.6))
-    env = _isaac.make_env(_isaac.PLAY_TASK, cfg, render=bool(args.clip))
+    env = _isaac.make_env(_isaac.PLAY_TASK, cfg, render=False)
     player, wrapped = _isaac.make_player(_isaac.PLAY_TASK, env, args.checkpoint, args.num_envs)
     obs = player.env_reset(wrapped)
 
@@ -61,14 +59,14 @@ def main() -> int:
     first_len = torch.zeros(n, dtype=torch.long, device=dev)
     first_goals = torch.zeros(n, dtype=torch.long, device=dev)
     reasons = {}
-    clip = _isaac.Clip(Path(args.clip), fps=30) if args.clip else None
+    clip = _isaac.PoseLog(env, 0) if args.poselog else None
     t0 = time.time()
     step = 0
     while step < args.max_steps and not bool(done_once.all()):
         action = player.get_action(obs, is_deterministic=True)
         obs, _r, dones, _i = player.env_step(wrapped, action)
-        if clip is not None and not bool(done_once[0]) and step % 2 == 0:
-            clip.add(env)
+        if clip is not None and not bool(done_once[0]):
+            clip.add()
         newly = dones.reshape(-1).to(dev).bool() & ~done_once
         ids = torch.nonzero(newly, as_tuple=False).reshape(-1)
         if ids.numel():
@@ -110,8 +108,10 @@ def main() -> int:
         "wall_s": round(wall, 1),
     }
     if clip is not None:
-        res["clip"] = clip.save()
-        res["clip_env0_goals"] = int(first_goals[0])
+        res["poselog"] = clip.save(args.poselog, env._object_urdf_paths[int(env._object_asset_index_per_env[0])],
+                                   camera_eye=(0.55, -0.7, 0.45), camera_lookat=(0.0, 0.0, 0.15),
+                                   note=f"T4 play checkpoint on {args.set}, env 0 first episode")
+        res["poselog_env0_goals"] = int(first_goals[0])
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"T4_play_{args.set}.json").write_text(json.dumps(res, indent=2))
