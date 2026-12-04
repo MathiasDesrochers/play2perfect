@@ -132,6 +132,32 @@ def palm_underside(urdf):
     return zmin
 
 
+def push_targets(urdf, pads, q_contact, push_rad=0.4):
+    """Each digit's targets: its contact shape moved along J^T n (n the pad normal, into the block) until
+    its largest joint step is push_rad, clipped to the limits. The drives then press each pad into its
+    face, every moving joint far past the 0.077 rad (0.23 / 3.0) where its drive saturates at the cap."""
+    digits = {"fingertip": [f"if_{j}" for j in ("mcp", "pip", "dip")],
+              "fingertip_2": [f"mf_{j}" for j in ("mcp", "pip", "dip")],
+              "fingertip_3": [f"rf_{j}" for j in ("mcp", "pip", "dip")],
+              "thumb_fingertip": ["th_cmc", "th_axl", "th_mcp", "th_ipl"]}
+    out = dict(q_contact)
+    for link, names in digits.items():
+        off, nrm = np.array(pads[link]["pad_offset_m"]), np.array(pads[link]["pad_normal"])
+        T0 = palm_rel(urdf, q_contact)[link]
+        n_palm = T0[:3, :3] @ nrm  # the pad's outward normal = the way it pushes
+        p0 = pad_world(T0, off)
+        J = []
+        for n in names:
+            q = dict(q_contact)
+            q[n] += 1e-4
+            J.append((pad_world(palm_rel(urdf, q)[link], off) - p0) / 1e-4)
+        dq = np.array(J) @ n_palm
+        dq = dq / np.abs(dq).max() * push_rad
+        for n, d in zip(names, dq):
+            out[n] = float(np.clip(q_contact[n] + d, urdf.joints[n].lower, urdf.joints[n].upper))
+    return out
+
+
 def min_jerk(s):
     return 10 * s ** 3 - 15 * s ** 4 + 6 * s ** 5
 
@@ -141,6 +167,8 @@ def main():
     ap.add_argument("--kinematics", required=True)
     ap.add_argument("--out", default=str(ROOT / "p2p/data/scripted_close_lift_plan.npz"))
     ap.add_argument("--starts", type=int, default=16)
+    ap.add_argument("--contact-dz", type=float, default=-0.010, help="pads this far below the peg's mid-height")
+    ap.add_argument("--push-rad", type=float, default=0.4)
     args = ap.parse_args()
     pads = json.loads(Path(args.kinematics).read_text())["pads"]
     urdf = Urdf(URDF)
@@ -157,23 +185,27 @@ def main():
             if best is None or score < best[0] - 0.2:
                 best = (score, c, q, r, gap, zmid_g)
     score, c, q_contact, resid, gap, zmid = best
+    # Isaac (lane I, 12-04) showed the pads touching 5-9 mm above the planned height and the peg pinched
+    # near its top edge: plan the contact args.contact_dz lower on the peg (the palm comes down that much).
+    if args.contact_dz:
+        q_contact, resid = hand_shape(urdf, pads, c, yc, zmid + args.contact_dz, 0.0)
+        zmid_contact = zmid + args.contact_dz
+    else:
+        zmid_contact = zmid
     print(f"gap palm-block {gap * 1e3:.0f} mm, contact shape", {k: round(v, 3) for k, v in q_contact.items()})
-    q_target, r_t = hand_shape(urdf, pads, c, yc, zmid, PUSH, mcp_min=None)
-    # The fingers' targets: the contact shape flexed 0.4 rad further at every joint (the curl presses
-    # the pads into the far face); the thumb's: its pad 30 mm inside the near face (by IK).
-    for p in FINGERS:
-        for j in ("mcp", "pip", "dip"):
-            n = f"{p}_{j}"
-            q_target[n] = float(min(q_contact[n] + 0.4, urdf.joints[n].upper))
-    q_pre, r_p = hand_shape(urdf, pads, c, yc, zmid, -PUSH, mcp_min=None)
+    q_target = push_targets(urdf, pads, q_contact, args.push_rad)
+    r_t = {}
+    q_pre, r_p = hand_shape(urdf, pads, c, yc, zmid_contact, -PUSH, mcp_min=None)
     print(f"palm underside z {zbot:.4f}; block centre in palm frame ({c:.3f}, {yc:.4f}, {zmid:.4f}); contact residual mm {resid}")
-    print("target residual mm", r_t, "preshape residual mm", r_p)
+    print("preshape residual mm", r_p, "contact", {k: round(v, 3) for k, v in q_contact.items()})
     hand = list(SPEC.hand_joint_names)
 
     # --- 2. Arm: palm orientation of the default pose; the block centre's palm-frame point on the block.
     ref = kuka_reference()
     fdir = np.array(ref["fingers_dir_horizontal"])
-    block_centre_local = np.array([c, yc, zmid])
+    # The block's centre sits at the planned height in the palm frame; the pads touch args.contact_dz
+    # lower on it, so the block is placed that much higher relative to the palm.
+    block_centre_local = np.array([c, yc, zmid_contact - args.contact_dz])
     chain = ArmChain(urdf, block_centre_local)
     block0 = np.array([0.0, 0.0, TABLE_TOP_Z + BLOCK[2] / 2])
     yaw0 = math.atan2(fdir[1], fdir[0]) + math.pi / 2  # the block's long axis along the palm's y
