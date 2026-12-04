@@ -12,7 +12,8 @@ along the fingers, so the three fingers hook its far long face and the thumb pus
      holds the pads 30 mm outside.
   2. The arm, by IK (palm orientation fixed): above the block 10 cm, down, close, lift 20 cm in 2 s
      (minimum jerk), hold 2 s.
-  3. 16 block starts: the nominal pose plus small random offsets (x, y within 5 mm, yaw within 5 deg).
+  3. 16 block starts (the overview's protocol, as lane D's): the nominal pose plus uniform offsets, seed 0,
+     x and y within +-1 cm, yaw within +-10 deg.
 
 Writes p2p/data/scripted_close_lift_plan.npz (read by isaac_close_lift.py; the README next to it
 gives the format).
@@ -211,11 +212,12 @@ def main():
     targets = np.concatenate([arm, hand_traj], axis=1)  # canonical order (arm then hand)
 
     # --- 3. Block starts.
-    rng = np.random.default_rng(7)
+    # The overview's protocol (12-04, shared with lane D): seed 0, x and y within +-1 cm, yaw within +-10 deg.
+    rng = np.random.default_rng(0)
     starts = []
     for i in range(args.starts):
-        d = np.zeros(3) if i == 0 else np.r_[rng.uniform(-0.005, 0.005, 2), 0.0]
-        yaw = yaw0 + (0.0 if i == 0 else math.radians(rng.uniform(-5, 5)))
+        d = np.r_[rng.uniform(-0.01, 0.01, 2), 0.0]
+        yaw = yaw0 + math.radians(rng.uniform(-10, 10))
         quat = np.array([math.cos(yaw / 2), 0, 0, math.sin(yaw / 2)])
         starts.append(np.r_[block0 + d, quat])
     starts = np.array(starts)

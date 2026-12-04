@@ -206,6 +206,13 @@ dq = quat_mul(quat_inv(rel_q[k_lift].expand_as(rel_q[k_lift:])), rel_q[k_lift:])
 ang = 2 * torch.asin(dq[..., 1:4].norm(dim=-1).clamp(max=1.0))
 rise = blk[-1, :, 2] - blk[0, :, 2]
 held = rise > 0.15
+# The overview's measure (as lane D's): the peg in the palm frame at the end of the hold vs the end of the
+# close (= the lift's start); a drop: the peg's bottom less than 5 cm above the table top at the end.
+end_mm = dp[-1] * 1e3
+end_deg = torch.rad2deg(ang[-1])
+table_top = float(cfg.reset.table_reset_z) + 0.15
+bottom = blk[-1, :, 2] - float(plan["block_size"][2]) / 2
+drops = bottom < table_top + 0.05
 res = {
     "starts": N, "kit_and_build_s": build_s, "loop_s": loop_s,
     "slip_mm_max_per_start": (dp.max(0).values * 1e3).tolist(),
@@ -213,6 +220,9 @@ res = {
     "slip_mm_end_per_start": (dp[-1] * 1e3).tolist(),
     "block_rise_m_per_start": rise.tolist(),
     "held_15cm": int(held.sum()),
+    "drops": int(drops.sum()),
+    "end_vs_close_mm": {"median": float(end_mm.median()), "max": float(end_mm.max()), "per_start": end_mm.tolist()},
+    "end_vs_close_deg": {"median": float(end_deg.median()), "max": float(end_deg.max()), "per_start": end_deg.tolist()},
     "I4_max_hand_applied_torque_Nm": float(max_applied.max()),
     "I4_max_hand_projected_joint_force_Nm": float(max_proj.max()) if proj_ok else "n/a",
     "I4_projected_by_joint_Nm": dict(zip(spec.hand_joint_names, max_proj.max(0).values.tolist())) if proj_ok else None,
@@ -237,7 +247,9 @@ if frames:
     import imageio
 
     imageio.mimwrite(args.video, frames, fps=30, quality=8, macro_block_size=8)
-print("CHECK held", res["held_15cm"], "of", N, flush=True)
+print("CHECK held", res["held_15cm"], "of", N, "drops", res["drops"], flush=True)
+print("CHECK end vs close mm", {k: v for k, v in res["end_vs_close_mm"].items() if k != "per_start"},
+      "deg", {k: v for k, v in res["end_vs_close_deg"].items() if k != "per_start"}, flush=True)
 print("CHECK slip mm (max per start)", [round(x, 1) for x in res["slip_mm_max_per_start"]], flush=True)
 print("CHECK slip summary", res["slip_mm_summary"], flush=True)
 print("CHECK rise m", [round(x, 3) for x in res["block_rise_m_per_start"]], flush=True)
