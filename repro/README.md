@@ -9,3 +9,4 @@ Run on hawaii (or inside hormoz's container) after `. $P2P/env.sh`, with this wo
 - `check_isaac.py`: the venv runs this worktree's code headless (AppLauncher first), one env reset and a few steps.
 - `eval_batch.py`: their `evaluation/eval_offline.py` worker for one problem, with the env's seed set.
 - `run_eval.sh <out> <num_envs> <seed> <problem>...`: `eval_batch.py` over several problems, one process each, a line per problem in `<out>/results.jsonl` (wall time, the card's peak memory, their RESULT_JSON). `P2P_CONTAINER=1` runs it in hormoz's container.
+- `bench_train.sh <out> <play|assembly> <num_envs> <epochs>`: their `train.py` with SAPG at one env count for a few epochs; median `fps total` (rl_games' env-steps/s) after epoch 5 and the card's peak memory, in `<out>/result.json`.
