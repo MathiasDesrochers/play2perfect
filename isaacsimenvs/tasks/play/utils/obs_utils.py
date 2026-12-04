@@ -18,7 +18,7 @@ from ..robots import KUKA_SHARPA
 
 # The Kuka + Sharpa's values (robots.py); the env reads its own robot's from env.robot_spec.
 NUM_JOINTS: int = KUKA_SHARPA.num_joints
-NUM_FINGERTIPS: int = 5
+NUM_FINGERTIPS: int = KUKA_SHARPA.num_fingertips  # 5; the LEAP has 4 (RobotSpec.num_fingertips)
 NUM_KEYPOINTS: int = 4
 
 # Policy was trained against the palm center, not the raw wrist body.
@@ -35,8 +35,9 @@ KEYPOINT_CORNERS: tuple[tuple[int, int, int], ...] = (
     (-1, -1, -1),
 )
 
-#: Fields with one entry per robot joint; their size follows the robot.
+#: Fields with one entry per robot joint, or per fingertip (and their width); their size follows the robot.
 _PER_JOINT_FIELDS = ("joint_pos", "joint_vel", "prev_action_targets")
+_PER_FINGERTIP_FIELDS = {"fingertip_pos_rel_palm": 3, "closest_fingertip_dist": 1}
 
 OBS_FIELD_SIZES: dict[str, int] = {
     "joint_pos": NUM_JOINTS,
@@ -60,9 +61,18 @@ OBS_FIELD_SIZES: dict[str, int] = {
 }
 
 
-def compute_obs_dim(field_list, num_joints: int = NUM_JOINTS) -> int:
+def obs_field_sizes(num_joints: int = NUM_JOINTS, num_fingertips: int = NUM_FINGERTIPS) -> dict[str, int]:
+    """Every obs field's size for a robot with these joint and fingertip counts."""
+    return {
+        **OBS_FIELD_SIZES,
+        **{f: num_joints for f in _PER_JOINT_FIELDS},
+        **{f: w * num_fingertips for f, w in _PER_FINGERTIP_FIELDS.items()},
+    }
+
+
+def compute_obs_dim(field_list, num_joints: int = NUM_JOINTS, num_fingertips: int = NUM_FINGERTIPS) -> int:
     """Return total tensor dim for an ordered list of obs field names."""
-    sizes = {**OBS_FIELD_SIZES, **{f: num_joints for f in _PER_JOINT_FIELDS}}
+    sizes = obs_field_sizes(num_joints, num_fingertips)
     return sum(sizes[f] for f in field_list)
 
 
@@ -175,8 +185,8 @@ def compute_intermediate_values(env) -> None:
     ft_pos_w = ft_state[:, :, 0:3]
     if rew_cfg.fingertip_distance_from_pad:
         ft_pos_w = _apply_local_offset(
-            ft_pos_w, ft_state[:, :, 3:7], env.robot_spec.fingertip_offsets,
-            (env.num_envs, NUM_FINGERTIPS),
+            ft_pos_w, ft_state[:, :, 3:7], env._fingertip_offsets,
+            (env.num_envs, len(env._fingertip_offsets)),
         )
     ft_pos = ft_pos_w - env_origins.unsqueeze(1)
     env._curr_fingertip_distances = torch.norm(
@@ -259,15 +269,15 @@ def build_observations(env) -> dict[str, torch.Tensor]:
     )
     palm_pos = palm_center_pos_w - env_origins
 
-    ft_state = env.robot.data.body_state_w[:, env._fingertip_body_ids, :]  # (N, 5, 13)
+    ft_state = env.robot.data.body_state_w[:, env._fingertip_body_ids, :]  # (N, num_fingertips, 13)
     ft_body_pos_w = ft_state[:, :, 0:3]
     ft_body_rot_w = ft_state[:, :, 3:7]  # wxyz
 
     ft_pos_w = _apply_local_offset(
         ft_body_pos_w,
         ft_body_rot_w,
-        env.robot_spec.fingertip_offsets,
-        (env.num_envs, NUM_FINGERTIPS),
+        env._fingertip_offsets,
+        (env.num_envs, len(env._fingertip_offsets)),
     )
 
     obj_pos = env.object.data.root_pos_w - env_origins
@@ -310,7 +320,7 @@ def build_observations(env) -> dict[str, torch.Tensor]:
 
     fingertip_pos_rel_palm = (
         (ft_pos_w - env_origins.unsqueeze(1)) - palm_pos.unsqueeze(1)
-    )  # (N, 5, 3)
+    )  # (N, num_fingertips, 3)
 
     object_scales_obs = env._object_scale_per_env * env._object_scale_multiplier
 
@@ -480,6 +490,7 @@ __all__ = [
     "NUM_KEYPOINTS",
     "KEYPOINT_CORNERS",
     "OBS_FIELD_SIZES",
+    "obs_field_sizes",
     "compute_obs_dim",
     "compute_intermediate_values",
     "build_observations",

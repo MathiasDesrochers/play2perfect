@@ -19,6 +19,7 @@ from isaacsimenvs.tasks.play.utils.goal_sampling import (
 from isaacsimenvs.tasks.play.utils.logging_utils import log_step_metrics
 from isaacsimenvs.tasks.play.utils.obs_utils import (
     OBS_FIELD_SIZES,
+    obs_field_sizes,
     build_observations,
     compute_intermediate_values,
 )
@@ -35,10 +36,10 @@ def _xyzw_to_wxyz(quat: torch.Tensor) -> torch.Tensor:
     return torch.cat([quat[:, 3:4], quat[:, 0:3]], dim=-1)
 
 
-def _obs_field_slice(fields: tuple[str, ...], field: str) -> slice | None:
+def _obs_field_slice(fields: tuple[str, ...], field: str, sizes: dict[str, int] = OBS_FIELD_SIZES) -> slice | None:
     offset = 0
     for name in fields:
-        size = OBS_FIELD_SIZES[name]
+        size = sizes[name]
         if name == field:
             return slice(offset, offset + size)
         offset += size
@@ -184,8 +185,10 @@ class PreciseAssemblyEnv(PlayEnv):
         self.goal_yaw_obs_noise = torch.zeros(
             self.num_envs, dtype=torch.float32, device=self.device
         )
+        # Sized for this env's robot (OBS_FIELD_SIZES alone is the Kuka's 29 joints and 5 fingertips).
         self._goal_kp_obs_slice = _obs_field_slice(
-            tuple(cfg.obs.obs_list), "keypoints_rel_goal"
+            tuple(cfg.obs.obs_list), "keypoints_rel_goal",
+            obs_field_sizes(self.robot_spec.num_joints, self.robot_spec.num_fingertips),
         )
 
         print(

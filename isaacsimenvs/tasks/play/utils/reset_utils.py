@@ -12,7 +12,7 @@ from isaaclab.utils.math import random_orientation
 from .action_utils import sample_log_uniform
 from .goal_sampling import sample_absolute_goal_pose, sample_delta_goal_pose
 from .goal_table_clearance import min_goal_z
-from .obs_utils import KEYPOINT_CORNERS, NUM_FINGERTIPS
+from .obs_utils import KEYPOINT_CORNERS
 
 def allocate_state_buffers(env) -> None:
     """Populate every per-env buffer + index cache used by the hooks.
@@ -29,8 +29,15 @@ def allocate_state_buffers(env) -> None:
     env._arm_joint_ids = env.robot.find_joints(spec.arm_joint_regex)[0]      # 7
     env._hand_joint_ids = env.robot.find_joints(spec.hand_joint_regex)[0]
     env._palm_body_id = env.robot.find_bodies(spec.palm_body_name)[0][0]
-    env._fingertip_body_ids = env.robot.find_bodies(spec.fingertip_body_regex)[0]  # 5
-    assert len(env._fingertip_body_ids) == NUM_FINGERTIPS
+    if spec.fingertip_order_by_name:
+        env._fingertip_body_ids, ft_names = env.robot.find_bodies(list(spec.fingertip_link_names), preserve_order=True)
+    else:  # the Kuka's and the Flexiv's released order: Isaac Lab's order of the regex's matches
+        env._fingertip_body_ids, ft_names = env.robot.find_bodies(spec.fingertip_body_regex)
+    assert len(env._fingertip_body_ids) == spec.num_fingertips, (ft_names, spec.fingertip_link_names)
+    # Each body's pad offset, matched by name (the order above may differ from the spec's list).
+    offsets = dict(zip(spec.fingertip_link_names, spec.fingertip_offsets))
+    env._fingertip_offsets = tuple(offsets[n] for n in ft_names)
+    num_fingertips = spec.num_fingertips
 
     # Convert between Lab parser order and canonical policy order.
     lab_names = list(env.robot.data.joint_names)
@@ -102,7 +109,7 @@ def allocate_state_buffers(env) -> None:
     )
     # the minimum distance between a fingertip and the object since the last goal reset
     env._closest_fingertip_dist = torch.full(
-        (env.num_envs, NUM_FINGERTIPS), -1.0, device=env.device
+        (env.num_envs, num_fingertips), -1.0, device=env.device
     )
     # the number of succeesses in the current episode
     env._successes = torch.zeros(
@@ -166,7 +173,7 @@ def allocate_state_buffers(env) -> None:
     # --- Step-shared caches populated by compute_intermediate_values (Phase F) ---
     env._keypoints_max_dist = torch.zeros(env.num_envs, device=env.device)
     env._curr_fingertip_distances = torch.zeros(
-        env.num_envs, NUM_FINGERTIPS, device=env.device
+        env.num_envs, num_fingertips, device=env.device
     )
     env._near_goal = torch.zeros(
         env.num_envs, dtype=torch.bool, device=env.device

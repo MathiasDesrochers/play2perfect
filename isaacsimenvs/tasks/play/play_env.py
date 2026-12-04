@@ -40,8 +40,9 @@ class PlayEnv(DirectRLEnv):
         # DirectRLEnv / rl_games observes the configclass.
         n = self.robot_spec.num_joints
         cfg.action_space = n
-        cfg.observation_space = compute_obs_dim(cfg.obs.obs_list, n)
-        cfg.state_space = compute_obs_dim(cfg.obs.state_list, n)
+        f = self.robot_spec.num_fingertips
+        cfg.observation_space = compute_obs_dim(cfg.obs.obs_list, n, f)
+        cfg.state_space = compute_obs_dim(cfg.obs.state_list, n, f)
 
         super().__init__(cfg, render_mode, **kwargs)  # runs _setup_scene
         apply_physx_material_properties(self)

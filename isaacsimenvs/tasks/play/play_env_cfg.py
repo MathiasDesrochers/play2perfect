@@ -626,9 +626,27 @@ class PlayFlexivWujiRightEnvCfg(PlayEnvCfg):
     reward: RewardCfg = RewardCfg(fingertip_distance_from_pad=True)
 
 
+@configclass
+class PlayFrankaLeapEnvCfg(PlayEnvCfg):
+    """Play on a Franka Emika Panda + LEAP right hand (``Isaacsimenvs-PlayFrankaLeap-Direct-v0``,
+    Play2Perfect-LEAP): 23 joints, 4 fingertips, the robot base moved to robots.FRANKA_LEAP.base_pos.
+
+    The same task as ``PlayEnvCfg`` (same table, object starts and goal volume) except the robot,
+    robot self-collision (on, minus the spec's filter) and the fingertip distance from the pads.
+    """
+
+    robot: str = "franka_leap"
+    robot_self_collision: bool = True
+    action_space: int = 23  # 7-DOF Panda + 16-DOF LEAP
+    sim: SimulationCfg = _default_sim_cfg(gpu_max_rigid_patch_count=2**21)
+    assets: AssetsCfg = AssetsCfg(robot_urdf="assets/urdf/franka_leap/franka_leap.urdf")
+    reward: RewardCfg = RewardCfg(fingertip_distance_from_pad=True)
+
+
 __all__ = [
     "PlayEnvCfg",
     "PlayFlexivWujiRightEnvCfg",
+    "PlayFrankaLeapEnvCfg",
     "AssetsCfg",
     "ObsCfg",
     "StudentObsCfg",

@@ -42,10 +42,12 @@ DEFAULT_PROBLEM = "tight_insertion"
 ROBOT_TASKS = {
     "kuka_sharpa": DEFAULT_TASK,
     "flexiv_wuji_right_human_like": "Isaacsimenvs-PreciseAssemblyFlexivWujiRight-Direct-v0",
+    "franka_leap": "Isaacsimenvs-PreciseAssemblyFrankaLeap-Direct-v0",
 }
 DEFAULT_ROBOT_POLICY_DIRS = {
     "kuka_sharpa": "pretrained_assembly",
     "flexiv_wuji_right_human_like": "pretrained_assembly_flexiv_wuji",
+    "franka_leap": "pretrained_assembly_franka_leap",
 }
 DEFAULT_RANDOM_GOAL_SUCCESS_TOLERANCE = 0.01
 GOAL_MODES = ("preInsertAndFinal", "finalGoalOnly")

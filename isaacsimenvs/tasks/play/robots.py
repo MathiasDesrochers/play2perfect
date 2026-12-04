@@ -1,7 +1,8 @@
 """Robot embodiments the Play task can run: everything about the robot that the task code reads.
 
 ``PlayEnvCfg.robot`` names one of :data:`ROBOT_SPECS`; each registered task fixes it, so a robot
-is chosen by task id (``Isaacsimenvs-Play-Direct-v0`` / ``Isaacsimenvs-PlayFlexivWujiRight-Direct-v0``)
+is chosen by task id (``Isaacsimenvs-Play-Direct-v0`` / ``Isaacsimenvs-PlayFlexivWujiRight-Direct-v0`` /
+``Isaacsimenvs-PlayFrankaLeap-Direct-v0``)
 rather than by a runtime flag. ``cfg.assets.robot_urdf`` must be the matching URDF; the env checks
 that its joints are exactly the spec's.
 
@@ -34,7 +35,7 @@ class RobotSpec:
     #: and the offset (in each one's frame) to the pad centre.
     fingertip_body_regex: str
     fingertip_link_names: tuple[str, ...]
-    #: One offset for all five, or one per fingertip_link_names entry.
+    #: One offset for all fingertips, or one per fingertip_link_names entry.
     fingertip_offset: tuple[float, float, float] | tuple[tuple[float, float, float], ...]
     arm_stiffness: dict[str, float]
     arm_damping: dict[str, float]
@@ -51,6 +52,15 @@ class RobotSpec:
     hand_effort_limit: dict[str, float] | None = None
     hand_velocity_limit: float | None = None
     hand_friction: float | None = None
+    #: Arm drive limits and armature; None keeps what the robot's asset has (the Kuka's case).
+    arm_effort_limit: dict[str, float] | None = None
+    arm_velocity_limit: dict[str, float] | None = None
+    arm_armature: dict[str, float] | None = None
+    #: The robot's root in each env (world frame, before the env origin).
+    base_pos: tuple[float, float, float] = (0.0, 0.8, 0.0)
+    #: False: fingertip bodies in Isaac Lab's order of fingertip_body_regex's matches (the Kuka's and
+    #: the Flexiv's released behaviour). True: in fingertip_link_names order.
+    fingertip_order_by_name: bool = False
 
     @property
     def fingertip_offsets(self) -> tuple[tuple[float, float, float], ...]:
@@ -58,6 +68,10 @@ class RobotSpec:
         if isinstance(self.fingertip_offset[0], (int, float)):
             return (tuple(self.fingertip_offset),) * len(self.fingertip_link_names)
         return tuple(tuple(o) for o in self.fingertip_offset)
+
+    @property
+    def num_fingertips(self) -> int:
+        return len(self.fingertip_link_names)
 
     @property
     def num_joints(self) -> int:
@@ -86,10 +100,16 @@ class RobotSpec:
         if self.hand_effort_limit is not None:
             if set(self.hand_effort_limit) != set(hand):
                 raise ValueError(f"{self.name}: hand_effort_limit must cover exactly the hand joints")
-        if len(self.fingertip_link_names) != 5:
-            raise ValueError(f"{self.name}: the task observes 5 fingertips")
-        if len(self.fingertip_offsets) != 5 or any(len(o) != 3 for o in self.fingertip_offsets):
-            raise ValueError(f"{self.name}: fingertip_offset must be one 3-vector or five")
+        for table in ("arm_effort_limit", "arm_velocity_limit", "arm_armature"):
+            if getattr(self, table) is not None and set(getattr(self, table)) != set(arm):
+                raise ValueError(f"{self.name}: {table} must cover exactly the arm joints")
+        n = self.num_fingertips
+        if n < 1 or len(set(self.fingertip_link_names)) != n:
+            raise ValueError(f"{self.name}: fingertip_link_names must name distinct fingertips")
+        if len(self.fingertip_offsets) != n or any(len(o) != 3 for o in self.fingertip_offsets):
+            raise ValueError(f"{self.name}: fingertip_offset must be one 3-vector or one per fingertip ({n})")
+        if len(self.base_pos) != 3:
+            raise ValueError(f"{self.name}: base_pos must be a 3-vector")
 
 
 # ----------------------------------------------------------------------------
@@ -391,8 +411,102 @@ FLEXIV_WUJI_RIGHT_HUMAN_LIKE = RobotSpec(
     self_collision_filter=_WUJI_RIGHT_SELF_COLLISION_FILTER,
 )
 
+# ----------------------------------------------------------------------------
+# Franka Emika Panda + LEAP right hand (Play2Perfect-LEAP, lane I). Every number comes from the
+# project's robot spec (P2P robot spec, 12-04); the URDF is built by
+# scripts/franka_leap/build_urdf.py. 4 fingertips.
+# ----------------------------------------------------------------------------
+
+_PANDA_JOINTS = tuple(f"panda_joint{i}" for i in range(1, 8))
+#: The LEAP's joints, named as DexSuite's MJCF (official LEAP URDF numbers in the comments:
+#: if_mcp=1, if_rot=0, if_pip=2, if_dip=3; mf 5,4,6,7; rf 9,8,10,11; thumb 12,13,14,15).
+_LEAP_JOINTS = tuple(
+    f"{f}_{j}" for f in ("if", "mf", "rf") for j in ("mcp", "rot", "pip", "dip")
+) + ("th_cmc", "th_axl", "th_mcp", "th_ipl")
+#: Spec section 4, from DexSuite's panda_nohand.xml. Damping: the actuator's plus the MJCF's
+#: passive joint damping 1 N m s/rad (PhysX has no separate passive damping).
+_PANDA_K = (4500.0, 4500.0, 3500.0, 3500.0, 2000.0, 2000.0, 2000.0)
+_PANDA_D = (451.0, 451.0, 351.0, 351.0, 201.0, 201.0, 201.0)
+_PANDA_EFFORT = (87.0, 87.0, 87.0, 87.0, 12.0, 12.0, 12.0)
+_PANDA_VELOCITY = (2.175, 2.175, 2.175, 2.175, 2.61, 2.61, 2.61)
+_PANDA_ARMATURE = 0.1
+#: Spec section 4: the LEAP's drive (PTL's CE port), at the 0.23 N m cap (an estimate for 450 mA).
+_LEAP_KP, _LEAP_KV, _LEAP_ARMATURE, _LEAP_FRICTION = 3.0, 0.1, 0.001, 0.01
+_LEAP_EFFORT_CAP = 0.23
+_LEAP_VELOCITY_LIMIT = 100.0
+
+#: Bodies after merge_fixed_joints: leap_mount and palm_lower merge into panda_link7.
+_LEAP_FINGERS = (
+    ("mcp_joint", "pip", "dip", "fingertip"),
+    ("mcp_joint_2", "pip_2", "dip_2", "fingertip_2"),
+    ("mcp_joint_3", "pip_3", "dip_3", "fingertip_3"),
+    ("pip_4", "thumb_pip", "thumb_dip", "thumb_fingertip"),
+)
+
+
+def _franka_leap_self_collision_filter() -> dict[str, tuple[str, ...]]:
+    """Their Wuji rule: each jointed pair, plus the palm with each finger's second body (across the
+    two-joint knuckle: the MCP flexion then the side joint, as palm -> proximal_abd -> proximal)."""
+    pairs: set[tuple[str, str]] = set()
+    arm = tuple(f"panda_link{i}" for i in range(8))
+    pairs.update(zip(arm[:-1], arm[1:]))
+    palm = "panda_link7"
+    for chain in _LEAP_FINGERS:
+        links = (palm, *chain)
+        pairs.update(zip(links[:-1], links[1:]))
+        pairs.add((palm, chain[1]))
+    out: dict[str, set[str]] = {}
+    for a, b in pairs:
+        out.setdefault(a, set()).add(b)
+        out.setdefault(b, set()).add(a)
+    return {k: tuple(sorted(v)) for k, v in sorted(out.items())}
+
+
+FRANKA_LEAP = RobotSpec(
+    name="franka_leap",
+    arm_joint_regex="panda_joint[1-7]",
+    hand_joint_regex="(if|mf|rf|th)_(mcp|rot|pip|dip|cmc|axl|ipl)",
+    joint_names_canonical=_PANDA_JOINTS + _LEAP_JOINTS,
+    palm_body_name="panda_link7",
+    # Spec section 6: (-0.0408, -0.0272, -0.0380) m in the LEAP's palm frame (palm_lower), carried
+    # into panda_link7 through the mount (attachment 0.107 m, 135 deg about z; palm at (-0.040,
+    # -0.060, 0.017), Rz(-90) Rx(180)). tests/test_franka_leap_spec.py recomputes it.
+    palm_center_offset=(0.02263, 0.00453, 0.16200),
+    fingertip_body_regex="fingertip|fingertip_2|fingertip_3|thumb_fingertip",
+    fingertip_link_names=("fingertip", "fingertip_2", "fingertip_3", "thumb_fingertip"),
+    fingertip_order_by_name=True,
+    # The centre of each soft tip's contact face, from the tip meshes (lane I,
+    # scripts/franka_leap/check_kinematics.py); index, middle and ring share one.
+    fingertip_offset=(
+        (-0.01112, -0.03340, 0.01424), (-0.01112, -0.03340, 0.01424),
+        (-0.01112, -0.03340, 0.01424), (-0.01122, -0.04544, -0.01453),
+    ),
+    arm_stiffness=dict(zip(_PANDA_JOINTS, _PANDA_K)),
+    arm_damping=dict(zip(_PANDA_JOINTS, _PANDA_D)),
+    arm_effort_limit=dict(zip(_PANDA_JOINTS, _PANDA_EFFORT)),
+    arm_velocity_limit=dict(zip(_PANDA_JOINTS, _PANDA_VELOCITY)),
+    arm_armature={j: _PANDA_ARMATURE for j in _PANDA_JOINTS},
+    hand_stiffness={j: _LEAP_KP for j in _LEAP_JOINTS},
+    hand_damping={j: _LEAP_KV for j in _LEAP_JOINTS},
+    hand_armature={j: _LEAP_ARMATURE for j in _LEAP_JOINTS},
+    hand_effort_limit={j: _LEAP_EFFORT_CAP for j in _LEAP_JOINTS},
+    hand_velocity_limit=_LEAP_VELOCITY_LIMIT,
+    hand_friction=_LEAP_FRICTION,
+    # Palm facing the table, the palm centre on the KUKA's at their default pose, fingers the way
+    # the Sharpa's point (scripts/franka_leap/default_pose.py, by IK).
+    arm_default_joint_pos={
+        "panda_joint1": -0.9918, "panda_joint2": -0.2743, "panda_joint3": -0.6808,
+        "panda_joint4": -2.8281, "panda_joint5": -0.3304, "panda_joint6": 2.5882,
+        "panda_joint7": -0.2783,
+    },
+    # Moved from the KUKA's (0, 0.8, 0): from there the Panda reaches only 12 of 180 workspace
+    # points palm-down; from here all 180 (Play's goal volume, the object starts, the holes).
+    base_pos=(0.0, 0.45, 0.5),
+    self_collision_filter=_franka_leap_self_collision_filter(),
+)
+
 ROBOT_SPECS: dict[str, RobotSpec] = {
-    spec.name: spec for spec in (KUKA_SHARPA, FLEXIV_WUJI_RIGHT_HUMAN_LIKE)
+    spec.name: spec for spec in (KUKA_SHARPA, FLEXIV_WUJI_RIGHT_HUMAN_LIKE, FRANKA_LEAP)
 }
 
 

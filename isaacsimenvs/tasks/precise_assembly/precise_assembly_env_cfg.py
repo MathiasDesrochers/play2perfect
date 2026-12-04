@@ -134,9 +134,27 @@ class PreciseAssemblyFlexivWujiRightEnvCfg(PreciseAssemblyEnvCfg):
     reward: RewardCfg = RewardCfg(fingertip_distance_from_pad=True)
 
 
+@configclass
+class PreciseAssemblyFrankaLeapEnvCfg(PreciseAssemblyEnvCfg):
+    """Precise assembly on the Franka Emika Panda + LEAP right hand
+    (``Isaacsimenvs-PreciseAssemblyFrankaLeap-Direct-v0``, Play2Perfect-LEAP), finetuned from the
+    ``Isaacsimenvs-PlayFrankaLeap-Direct-v0`` play policy. Same table and holes as the Kuka's;
+    the robot base moved (robots.FRANKA_LEAP.base_pos).
+    """
+
+    robot: str = "franka_leap"
+    robot_self_collision: bool = True
+    action_space: int = 23  # 7-DOF Panda + 16-DOF LEAP
+    assets: PreciseAssemblyAssetsCfg = PreciseAssemblyAssetsCfg(
+        robot_urdf="assets/urdf/franka_leap/franka_leap.urdf",
+    )
+    reward: RewardCfg = RewardCfg(fingertip_distance_from_pad=True)
+
+
 __all__ = [
     "PreciseAssemblyEnvCfg",
     "PreciseAssemblyFlexivWujiRightEnvCfg",
+    "PreciseAssemblyFrankaLeapEnvCfg",
     "PreciseAssemblyAssetsCfg",
     "PreciseAssemblyCfg",
     "VALID_GOAL_MODES",

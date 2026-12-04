@@ -88,7 +88,7 @@ def build_robot_articulation_usd_cfg(
         prim_path="/World/envs/env_.*/Robot",
         spawn=UsdFileCfg(usd_path=usd_path),
         init_state=ArticulationCfg.InitialStateCfg(
-            pos=(0.0, 0.8, 0.0),
+            pos=tuple(spec.base_pos),
             rot=(1.0, 0.0, 0.0, 0.0),
             joint_pos={
                 **spec.arm_default_joint_pos,
@@ -101,6 +101,10 @@ def build_robot_articulation_usd_cfg(
                 joint_names_expr=[spec.arm_joint_regex],
                 stiffness=spec.arm_stiffness,
                 damping=spec.arm_damping,
+                # None for the Kuka: the asset's values, as before.
+                armature=spec.arm_armature,
+                effort_limit_sim=spec.arm_effort_limit,
+                velocity_limit_sim=spec.arm_velocity_limit,
             ),
             "hand": ImplicitActuatorCfg(
                 joint_names_expr=[spec.hand_joint_regex],

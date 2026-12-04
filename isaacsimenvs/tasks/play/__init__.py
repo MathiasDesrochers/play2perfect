@@ -5,6 +5,8 @@ Registers, for the DirectRLEnv training path:
 - ``Isaacsimenvs-Play-Direct-v0`` — Kuka iiwa14 + left Sharpa hand.
 - ``Isaacsimenvs-PlayFlexivWujiRight-Direct-v0`` — Flexiv Rizon 4s + right Wuji Hand 2
   (human-like finger joint limits).
+- ``Isaacsimenvs-PlayFrankaLeap-Direct-v0`` — Franka Emika Panda + LEAP right hand
+  (Play2Perfect-LEAP).
 
 Same env class; the cfg picks the robot (``robots.py``).
 
@@ -22,9 +24,9 @@ from pathlib import Path
 import gymnasium as gym
 
 from .play_env import PlayEnv
-from .play_env_cfg import PlayEnvCfg, PlayFlexivWujiRightEnvCfg
+from .play_env_cfg import PlayEnvCfg, PlayFlexivWujiRightEnvCfg, PlayFrankaLeapEnvCfg
 
-__all__ = ["PlayEnv", "PlayEnvCfg", "PlayFlexivWujiRightEnvCfg"]
+__all__ = ["PlayEnv", "PlayEnvCfg", "PlayFlexivWujiRightEnvCfg", "PlayFrankaLeapEnvCfg"]
 
 _CFG_DIR = Path(__file__).resolve().parents[2] / "cfg"
 
@@ -51,5 +53,18 @@ gym.register(
         "env_cfg_yaml_entry_point": str(_CFG_DIR / "task" / "PlayFlexivWujiRight.yaml"),
         "rl_games_cfg_entry_point": str(_CFG_DIR / "train" / "PlayPPO.yaml"),
         "rl_games_sapg_cfg_entry_point": str(_CFG_DIR / "train" / "PlaySAPG.yaml"),
+    },
+)
+
+gym.register(
+    id="Isaacsimenvs-PlayFrankaLeap-Direct-v0",
+    entry_point="isaacsimenvs.tasks.play.play_env:PlayEnv",
+    order_enforce=False,
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": "isaacsimenvs.tasks.play.play_env_cfg:PlayFrankaLeapEnvCfg",
+        "env_cfg_yaml_entry_point": str(_CFG_DIR / "task" / "PlayFrankaLeap.yaml"),
+        "rl_games_cfg_entry_point": str(_CFG_DIR / "train" / "PlayFrankaLeapPPO.yaml"),
+        "rl_games_sapg_cfg_entry_point": str(_CFG_DIR / "train" / "PlayFrankaLeapSAPG.yaml"),
     },
 )
