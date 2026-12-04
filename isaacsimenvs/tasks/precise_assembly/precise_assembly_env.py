@@ -333,8 +333,7 @@ class PreciseAssemblyEnv(PlayEnv):
         # hole_x_range / hole_y_range are relative to the table centre (reset.table_reset_xy):
         # (0, 0) for the Kuka's table, the real setup's for the Flexiv's.
         table_x, table_y = (float(v) for v in self.cfg.reset.table_reset_xy)
-        hole_x_min, hole_x_max = (float(v) for v in pih_cfg.hole_x_range)
-        hole_y_min, hole_y_max = (float(v) for v in pih_cfg.hole_y_range)
+        hole_x_min, hole_x_max, hole_y_min, hole_y_max = self._hole_xy_range()
         self.hole_pos[env_ids, 0] = table_x + torch.empty(n, device=self.device).uniform_(
             hole_x_min, hole_x_max
         )
@@ -454,6 +453,28 @@ class PreciseAssemblyEnv(PlayEnv):
             )
         return self._p2p_extents
 
+    def _hole_xy_range(self):
+        """The fixture's random offset range (x_min, x_max, y_min, y_max) about the table centre.
+
+        Their configured hole_x/y_range, narrowed for a problem with
+        ``fixture_on_table`` (P2P-LEAP: the bigger fixtures) to
+        +/-(table half-size - fixture half-size - 5 mm) per axis.
+        """
+        pih_cfg = self.cfg.precise_assembly
+        x0, x1 = (float(v) for v in pih_cfg.hole_x_range)
+        y0, y1 = (float(v) for v in pih_cfg.hole_y_range)
+        if getattr(self._pih_problem, "fixture_on_table", False):
+            (fx, fy), (tx, ty) = self._fixture_and_table_extents()
+            mx, my = max(tx - fx - 0.005, 0.0), max(ty - fy - 0.005, 0.0)
+            x0, x1 = max(x0, -mx), min(x1, mx)
+            y0, y1 = max(y0, -my), min(y1, my)
+            if not getattr(self, "_p2p_range_logged", False):
+                print(f"[PreciseAssemblyEnv] fixture_on_table: hole x in [{x0:.4f}, {x1:.4f}], "
+                      f"y in [{y0:.4f}, {y1:.4f}] (fixture half {fx:.4f} x {fy:.4f}, table half {tx:.4f} x {ty:.4f})",
+                      flush=True)
+                self._p2p_range_logged = True
+        return x0, x1, y0, y1
+
     def _apply_problem_start_pose(self, env_ids: torch.Tensor) -> None:
         """P2P-LEAP: place the object in the problem's own start pose, clear of the fixture.
 
@@ -480,8 +501,7 @@ class PreciseAssemblyEnv(PlayEnv):
             ex = ey = (fx * fx + fy * fy) ** 0.5 + r_obj + 0.005
         xy = torch.zeros(n, 2, device=dev)
         found = torch.zeros(n, dtype=torch.bool, device=dev)
-        hx0, hx1 = (float(v) for v in pih_cfg.hole_x_range)
-        hy0, hy1 = (float(v) for v in pih_cfg.hole_y_range)
+        hx0, hx1, hy0, hy1 = self._hole_xy_range()
         for attempt in range(8):
             hole_xy = self.hole_pos[env_ids, 0:2]
             cand = torch.stack(

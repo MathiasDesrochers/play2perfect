@@ -111,6 +111,11 @@ class Problem:
     start_quat_xyzw: Optional[Tuple[float, float, float, float]] = None
     start_yaw_range_deg: float = 0.0
     start_height_above_table: float = 0.0
+    # P2P-LEAP: when True, the fixture's random offset (hole_x/y_range) is
+    # narrowed so the whole fixture stays on the table: +/-(table half-size -
+    # fixture half-size - 5 mm) per axis, from the two URDFs' boxes, and never
+    # wider than the configured range. False (every upstream problem) keeps it.
+    fixture_on_table: bool = False
 
     def __post_init__(self) -> None:
         poses = self._normalize_pose_sequence(self.insert_pose_rel_receptive)

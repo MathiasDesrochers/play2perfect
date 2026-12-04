@@ -54,6 +54,7 @@ def _register_all() -> None:
             insertion_object_name="bigpeg",
             receptive_urdf=_rel(_P[f"hole_{tag}"]),
             insert_pose_rel_receptive=make_pre_insert_sequence(BIGPEG_INSERT_POSE),
+            fixture_on_table=True,
         )
 
     tag = g.tol_tag(g.FLIP_TOL_MM)
@@ -66,6 +67,7 @@ def _register_all() -> None:
         start_quat_xyzw=FLIP_START_QUAT,
         start_yaw_range_deg=FLIP_START_YAW_DEG,
         start_height_above_table=FLIP_START_HEIGHT,
+        fixture_on_table=True,
     )
 
 

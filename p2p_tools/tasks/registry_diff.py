@@ -88,7 +88,7 @@ def main() -> None:
         return json.loads(r.stdout.strip().splitlines()[-1])
 
     base, ours = run(args.base), run(args.ours)
-    new_fields = {"start_quat_xyzw": None, "start_yaw_range_deg": 0.0, "start_height_above_table": 0.0}
+    new_fields = {"start_quat_xyzw": None, "start_yaw_range_deg": 0.0, "start_height_above_table": 0.0, "fixture_on_table": False}
     prob_diffs = {}
     for k, bp in base["problems"].items():
         op = ours["problems"].get(k)
