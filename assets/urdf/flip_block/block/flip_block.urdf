@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<!-- P2P-LEAP task 2 block: base 120 x 60 x 30 + step 60 x 60 x 20 on the +x half, 400 kg/m^3; origin at the bounding-box centre (tasks spec 4). Written by evaluation/problems/p2p_tasks/make_assets.py. -->
+<robot name="flip_block">
+  <material name="block_blue"><color rgba="0.1569 0.4000 0.8000 1.0"/></material>
+  <link name="flip_block">
+    <visual name="base">
+      <origin xyz="0.000000 0.000000 -0.010000" rpy="0 0 0"/>
+      <geometry><box size="0.120000 0.060000 0.030000"/></geometry>
+      <material name="block_blue"/>
+    </visual>
+    <collision name="base">
+      <origin xyz="0.000000 0.000000 -0.010000" rpy="0 0 0"/>
+      <geometry><box size="0.120000 0.060000 0.030000"/></geometry>
+    </collision>
+    <visual name="step">
+      <origin xyz="0.030000 0.000000 0.015000" rpy="0 0 0"/>
+      <geometry><box size="0.060000 0.060000 0.020000"/></geometry>
+      <material name="block_blue"/>
+    </visual>
+    <collision name="step">
+      <origin xyz="0.030000 0.000000 0.015000" rpy="0 0 0"/>
+      <geometry><box size="0.060000 0.060000 0.020000"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.007500 0.000000 -0.003750" rpy="0 0 0"/>
+      <mass value="0.115200"/>
+      <inertia ixx="5.550000e-05" ixy="0.000000e+00" ixz="-1.620000e-05" iyy="1.527000e-04" iyz="0.000000e+00" izz="1.663200e-04"/>
+    </inertial>
+  </link>
+</robot>

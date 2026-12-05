@@ -102,6 +102,20 @@ class Problem:
     # and final goals. None falls back to DEFAULT_INSERTION_SUCCESS_TOLERANCE;
     # precise_assembly.insertion_success_tolerance overrides both when set.
     insertion_success_tolerance: Optional[float] = None
+    # P2P-LEAP: an optional start pose for the inserted object. None (every
+    # upstream problem) keeps Play's reset: a random orientation dropped from
+    # table_object_z_offset. When set, the object starts at Play's sampled
+    # x, y, ``start_height_above_table`` above the table top, with orientation
+    # yaw ~ U(-start_yaw_range_deg, +start_yaw_range_deg) about world z applied
+    # on top of ``start_quat_xyzw``. Ignored when reset.fixed_start_pose is set.
+    start_quat_xyzw: Optional[Tuple[float, float, float, float]] = None
+    start_yaw_range_deg: float = 0.0
+    start_height_above_table: float = 0.0
+    # P2P-LEAP: when True, the fixture's random offset (hole_x/y_range) is
+    # narrowed so the whole fixture stays on the table: +/-(table half-size -
+    # fixture half-size - 5 mm) per axis, from the two URDFs' boxes, and never
+    # wider than the configured range. False (every upstream problem) keeps it.
+    fixture_on_table: bool = False
 
     def __post_init__(self) -> None:
         poses = self._normalize_pose_sequence(self.insert_pose_rel_receptive)
@@ -184,6 +198,12 @@ for _name, _tol in _INSERTION_SUCCESS_TOLERANCES.items():
     PROBLEM_REGISTRY[_name] = _dc.replace(
         PROBLEM_REGISTRY[_name], insertion_success_tolerance=_tol
     )
+
+
+# P2P-LEAP: the bigger-block tasks (bigpeg.tol{10,4,2}mm, flipblock.tol4mm),
+# registered after the release filter above so it doesn't drop them. They add
+# entries only; the six released problems stay as they are.
+from . import p2p_tasks  # noqa: E402, F401
 
 
 def default_insertion_success_tolerance(problem_name: str) -> float:

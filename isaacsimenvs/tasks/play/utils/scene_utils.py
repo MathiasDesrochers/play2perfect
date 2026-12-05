@@ -22,7 +22,7 @@ from isaaclab.sim.spawners.wrappers import MultiUsdFileCfg
 from isaaclab.sim.utils import find_matching_prim_paths, get_current_stage
 
 from ..robots import KUKA_SHARPA, RobotSpec
-from .generate_objects import generate_handle_head_urdfs
+from .generate_objects import generate_object_set_urdfs
 from .goal_table_clearance import collision_corners
 
 
@@ -1573,9 +1573,11 @@ def setup_scene(env) -> None:
 
     # 1. Generate procedural URDFs in a per-launch temp dir.
     env._tmp_asset_dir = tempfile.mkdtemp(prefix="play_assets_")
-    urdf_paths, object_scales_normalized = generate_handle_head_urdfs(
+    urdf_paths, object_scales_normalized = generate_object_set_urdfs(
+        object_set=str(getattr(assets_cfg, "object_set", "default")),
         handle_head_types=tuple(assets_cfg.handle_head_types),
         num_per_type=assets_cfg.num_assets_per_type,
+        num_blocks=int(getattr(assets_cfg, "num_blocks", 1000)),
         out_dir=env._tmp_asset_dir,
         shuffle=assets_cfg.shuffle_assets,
     )

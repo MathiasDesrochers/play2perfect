@@ -79,6 +79,11 @@ class AssetsCfg:
         "brush",
     )
     num_assets_per_type: int = 100
+    # P2P-LEAP: which procedural pool Play draws from. "default" = theirs
+    # (handle_head_types x num_assets_per_type); "blocks" = the block play set
+    # (num_blocks plain cuboids, utils/object_size_distributions.py).
+    object_set: str = "default"
+    num_blocks: int = 1000
 
     # Shuffle the procedural pool after generation. Legacy default (True)
     # gives env i uniform coverage over types via i % len(pool). Debug/parity
