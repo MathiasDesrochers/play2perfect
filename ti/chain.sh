@@ -17,12 +17,13 @@ set -u
 WT=$(cd "$(dirname "$0")/.." && pwd); cd "$WT"; . ti/_run_py.sh
 R=${R:-$P2P/runs/lane-ti}; L=${L:-$P2P/logs/lane-ti_chain.log}
 PA_N=${PA_N:-6144}; PA_B=${PA_B:-1024}          # every PreciseAssembly run (decision 3; TI1)
-PLAY_N=${PLAY_N:-6144}; PLAY_B=${PLAY_B:-1024}  # Play (decision 3's step down, TI1: 12,288 overflows hawaii's RAM)
+PLAY_N=${PLAY_N:-6144}; PLAY_B=${PLAY_B:-1024}  # Play: decision 3's step down (TI1: 12,288 left 1.8 GB of the card)
 H_SCRATCH=${H_SCRATCH:-4}; H_PLAY=${H_PLAY:-24}; H_FT=${H_FT:-3}
-NEED_TRAIN=${NEED_TRAIN:-17000}; NEED_EVAL=${NEED_EVAL:-8000}   # MiB free on the card before a stage starts
+NEED_PA=${NEED_PA:-17500}; NEED_PLAY=${NEED_PLAY:-22000}; NEED_EVAL=${NEED_EVAL:-8000}  # MiB free on the card to start (TI1 peaks + ~2 GB)
 PLAY_EVAL_GAP_H=${PLAY_EVAL_GAP_H:-0.5}         # T4's eval on Play checkpoints at least this far apart (+ the last)
-EVAL_N=640
+EVAL_N=${EVAL_N:-640}                          # eval envs (decision 8: 640 for >= 500 valid)
 STAGES=${STAGES:-"scratch10 play ft10 ft4 ft2 flip"}
+TRAIN_EXTRA=${TRAIN_EXTRA:-}                     # extra hydra overrides for every training (smoke tests only)
 mkdir -p "$R" "$(dirname "$L")"
 rm -f "$R/CHAIN_TI_DONE"
 say() { echo "[lane-ti] $(date '+%F %T') $*" | tee -a "$L"; }
@@ -36,13 +37,13 @@ wait_card() {  # <MiB free needed>
   done
 }
 final_ckpt() { run_py ti/list_ckpts.py "$1" 2>/dev/null | tail -1 | cut -d' ' -f1; }
-train() {  # <out> <kind> <n> <block> <hours> <from> [overrides]: trains; one retry if no checkpoint came out
-  local out=$1; shift
+train() {  # <need MiB> <out> <kind> <n> <block> <hours> <from> [overrides]: trains; one retry if no checkpoint came out
+  local need=$1 out=$2; shift 2
   bash ti/train.sh "$out" "$@" > "$out.train.out" 2>&1
   if [ -z "$(final_ckpt "$out")" ]; then
     say "$(basename "$out") no checkpoint after the first try ($(grep '^rc ' "$out/meta.txt" | tail -1)); retrying once, the first try kept in $out.try1"
     rm -rf "$out.try1"; mv "$out" "$out.try1"; mv "$out.train.out" "$out.try1.train.out"
-    wait_card "$NEED_TRAIN"
+    wait_card "$need"
     bash ti/train.sh "$out" "$@" > "$out.train.out" 2>&1
   fi
 }
@@ -60,9 +61,9 @@ pa_final_evals() {  # <name> <problem> <ckpt>
 pa_stage() {  # <name> <problem> <hours> <start checkpoint|none>
   local name=$1 prob=$2 hrs=$3 from=$4 out=$R/$1 ck
   if [ "$from" != none ] && [ ! -s "$from" ]; then say "$name FAILED: no start checkpoint ('$from')"; return 1; fi
-  wait_card "$NEED_TRAIN"
+  wait_card "$NEED_PA"
   say "$name start: $prob, $PA_N envs / SAPG block $PA_B, $hrs h, from $from"
-  train "$out" assembly $PA_N $PA_B "$hrs" "$from" env.precise_assembly.problem="$prob"
+  train "$NEED_PA" "$out" assembly $PA_N $PA_B "$hrs" "$from" env.precise_assembly.problem="$prob" $TRAIN_EXTRA
   ck=$(final_ckpt "$out")
   say "$name trained: $(grep '^rc ' "$out/meta.txt" | tail -1); $(grep -c 'fps total' "$out/train.log") epochs logged; final checkpoint ${ck:-none}"
   [ -z "$ck" ] && { say "$name FAILED: no checkpoint"; return 1; }
@@ -76,9 +77,9 @@ pa_stage() {  # <name> <problem> <hours> <start checkpoint|none>
 }
 play_stage() {
   local out=$R/play ck
-  wait_card "$NEED_TRAIN"
+  wait_card "$NEED_PLAY"
   say "play start: block set, $PLAY_N envs / SAPG block $PLAY_B, $H_PLAY h, from scratch"
-  train "$out" play $PLAY_N $PLAY_B "$H_PLAY" none
+  train "$NEED_PLAY" "$out" play $PLAY_N $PLAY_B "$H_PLAY" none $TRAIN_EXTRA
   ck=$(final_ckpt "$out")
   say "play trained: $(grep '^rc ' "$out/meta.txt" | tail -1); $(grep -c 'fps total' "$out/train.log") epochs logged; final checkpoint ${ck:-none}"
   [ -z "$ck" ] && { say "play FAILED: no checkpoint"; return 1; }
