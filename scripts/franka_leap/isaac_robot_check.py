@@ -31,6 +31,9 @@ p.add_argument("--hold-s", type=float, default=3.5)
 p.add_argument("--self-collision", choices=("cfg", "on", "off"), default="cfg",
                help="robot self-collision: as the task cfg sets it (on for franka_leap), or forced on or "
                     "off (off tells contact between the hand's own links from the drive's reach)")
+p.add_argument("--extra-filter", default="",
+               help="extra self-collision pairs to filter, 'a:b,c:d' (bodies after the merge), to test a change "
+                    "to RobotSpec.self_collision_filter without editing it")
 AppLauncher.add_app_launcher_args(p)
 args = p.parse_args()
 args.headless = True
@@ -50,6 +53,19 @@ spec_name = cfg.robot
 from isaacsimenvs.tasks.play.robots import get_robot_spec
 
 spec = get_robot_spec(spec_name)
+if args.extra_filter:
+    import dataclasses
+
+    from isaacsimenvs.tasks.play import robots as _robots
+
+    filt = {k: set(v) for k, v in spec.self_collision_filter.items()}
+    for pair in args.extra_filter.split(","):
+        a, b = pair.split(":")
+        filt.setdefault(a, set()).add(b)
+        filt.setdefault(b, set()).add(a)
+    spec = dataclasses.replace(spec, self_collision_filter={k: tuple(sorted(v)) for k, v in sorted(filt.items())})
+    _robots.ROBOT_SPECS[spec_name] = spec
+report["extra_filter"] = args.extra_filter
 N = spec.num_joints
 cfg.scene.num_envs = N
 cfg.scene.env_spacing = 3.0
