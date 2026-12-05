@@ -18,6 +18,8 @@ import evaluation.eval_offline as eo  # noqa: E402
 
 parser = eo._build_parser()
 parser.add_argument("--seed", type=int, default=0)
+parser.add_argument("--env-override", action="append", default=[], metavar="KEY=VALUE",
+                    help="extra env cfg override, e.g. env.episode_length_s=20 (repeatable; lane R, screwing check)")
 args = parser.parse_args()
 print(f"EVAL_SEED {args.seed}", flush=True)
 
@@ -35,6 +37,17 @@ def _patched_worker(a):
         return cfg
 
     ei._load_env_cfg = _load_seeded
+
+    if a.env_override:
+        extra = dict(kv.split("=", 1) for kv in a.env_override)
+        print(f"EVAL_ENV_OVERRIDES {extra}", flush=True)
+        orig_apply = ei._apply_env_overrides
+
+        def _apply_with_extra(cfg, **kw):
+            kw["extra_overrides"] = {**kw.get("extra_overrides", {}), **extra}
+            return orig_apply(cfg, **kw)
+
+        ei._apply_env_overrides = _apply_with_extra
     return _orig_run_worker(a)
 
 
