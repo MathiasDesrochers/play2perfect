@@ -455,6 +455,7 @@ def _franka_leap_self_collision_filter() -> dict[str, tuple[str, ...]]:
         links = (palm, *chain)
         pairs.update(zip(links[:-1], links[1:]))
         pairs.add((palm, chain[1]))
+    pairs.add((palm, "thumb_dip"))  # decision 11 (lane I Q3): the palm hull overlaps thumb_dip 5 mm at the zero pose
     out: dict[str, set[str]] = {}
     for a, b in pairs:
         out.setdefault(a, set()).add(b)
