@@ -47,15 +47,16 @@ def build() -> dict:
     out = {
         "bigpeg": g.urdf_for(
             "bigpeg", "bigpeg", g.bigpeg_boxes(), "peg_red", PEG_RGBA,
-            density=g.TASK_DENSITY,
-            comment="P2P-LEAP task 1 peg: a 160 x 50 x 40 mm box at 400 kg/m^3 (tasks spec 3). "
+            density=g.printed_density(g.bigpeg_boxes()),
+            comment="P2P-LEAP task 1 peg: a 160 x 50 x 40 mm box, printed mass (PLA, 0.8 mm shell, 15 % infill; "
+                    "tasks spec 1, 3). "
                     "Written by evaluation/problems/p2p_tasks/make_assets.py.",
         ),
         "flip_block": g.urdf_for(
             "flip_block", "flip_block", g.flip_block_boxes(), "block_blue", BLOCK_RGBA,
-            density=g.TASK_DENSITY,
+            density=g.printed_density(g.flip_block_boxes()),
             comment="P2P-LEAP task 2 block: base 120 x 60 x 30 + step 60 x 60 x 20 on the +x half, "
-                    "400 kg/m^3; origin at the bounding-box centre (tasks spec 4). "
+                    "printed mass (PLA, 0.8 mm shell, 15 % infill; tasks spec 1); origin at the bounding-box centre (tasks spec 4). "
                     "Written by evaluation/problems/p2p_tasks/make_assets.py.",
         ),
         "pocket_tol4mm": g.urdf_for(

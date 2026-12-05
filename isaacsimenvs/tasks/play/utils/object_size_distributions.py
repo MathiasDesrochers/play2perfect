@@ -32,6 +32,9 @@ class ObjectSizeDistribution:
     handle_max_density: float
     head_min_density: Optional[float]
     head_max_density: Optional[float]
+    # P2P-LEAP (tasks spec section 1, 12-05): when True the handle "density" range is the print's infill
+    # fraction, and the generator turns each draw into the printed density of its size (printed_density).
+    print_infill: bool = False
 
     def __post_init__(self) -> None:
         assert len(self.handle_min_lengths) == len(self.handle_max_lengths)
@@ -236,7 +239,20 @@ OBJECT_SIZE_DISTRIBUTIONS: list[ObjectSizeDistribution] = [
 # light: 60-160 x 30-70 x 30-70 mm at 300-500 kg/m^3, so 16-392 g. Chosen with
 # ``assets.object_set: blocks``; the set above stays the default, unchanged.
 # ----------------------------------------------------------------------------
-BLOCK_DENSITY_MIN, BLOCK_DENSITY_MAX = 300.0, 500.0
+# Each block weighs what its print would (tasks spec section 1, 12-05; was 300-500 kg/m^3): PLA, a 0.8 mm
+# shell on every face, sparse infill f drawn uniform 10-15 % per block. Effective density
+# 1240 x (s + f (1 - s)), s = 0.0008 x area / volume; a solid box's inertia at that density.
+PLA_DENSITY = 1240.0            # kg/m^3, datasheet
+PRINT_SHELL = 0.0008            # m, on every face
+BLOCK_INFILL_MIN, BLOCK_INFILL_MAX = 0.10, 0.15
+
+
+def printed_density(size_xyz, infill: float) -> float:
+    """Effective density (kg/m^3) of a printed cuboid: PLA shell of PRINT_SHELL on every face, infill inside."""
+    lx, ly, lz = (float(v) for v in size_xyz)
+    shell = min(1.0, PRINT_SHELL * 2.0 * (lx * ly + ly * lz + lx * lz) / (lx * ly * lz))
+    return PLA_DENSITY * (shell + infill * (1.0 - shell))
+
 
 BLOCK_SIZE_DISTRIBUTIONS: list[ObjectSizeDistribution] = [
     ObjectSizeDistribution(
@@ -245,10 +261,11 @@ BLOCK_SIZE_DISTRIBUTIONS: list[ObjectSizeDistribution] = [
         handle_max_lengths=(0.16, 0.07, 0.07),
         head_min_lengths=None,
         head_max_lengths=None,
-        handle_min_density=BLOCK_DENSITY_MIN,
-        handle_max_density=BLOCK_DENSITY_MAX,
+        handle_min_density=BLOCK_INFILL_MIN,
+        handle_max_density=BLOCK_INFILL_MAX,
         head_min_density=None,
         head_max_density=None,
+        print_infill=True,
     ),
 ]
 
@@ -264,5 +281,6 @@ __all__ = [
     "ObjectSizeDistribution",
     "OBJECT_SIZE_DISTRIBUTIONS",
     "BLOCK_SIZE_DISTRIBUTIONS",
+    "printed_density",
     "OBJECT_SETS",
 ]

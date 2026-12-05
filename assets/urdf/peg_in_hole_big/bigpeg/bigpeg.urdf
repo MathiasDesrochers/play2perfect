@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- P2P-LEAP task 1 peg: a 160 x 50 x 40 mm box at 400 kg/m^3 (tasks spec 3). Written by evaluation/problems/p2p_tasks/make_assets.py. -->
+<!-- P2P-LEAP task 1 peg: a 160 x 50 x 40 mm box, printed mass (PLA, 0.8 mm shell, 15 % infill; tasks spec 1, 3). Written by evaluation/problems/p2p_tasks/make_assets.py. -->
 <robot name="bigpeg">
   <material name="peg_red"><color rgba="0.8000 0.1569 0.1569 1.0"/></material>
   <link name="bigpeg">
@@ -14,8 +14,8 @@
     </collision>
     <inertial>
       <origin xyz="0.000000 0.000000 0.000000" rpy="0 0 0"/>
-      <mass value="0.128000"/>
-      <inertia ixx="4.373333e-05" ixy="0.000000e+00" ixz="0.000000e+00" iyy="2.901333e-04" iyz="0.000000e+00" izz="2.997333e-04"/>
+      <mass value="0.087177"/>
+      <inertia ixx="2.978546e-05" ixy="0.000000e+00" ixz="0.000000e+00" iyy="1.976011e-04" iyz="0.000000e+00" izz="2.041394e-04"/>
     </inertial>
   </link>
 </robot>

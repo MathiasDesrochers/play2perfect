@@ -20,7 +20,12 @@ from typing import Iterable, List, Tuple
 Vec3 = Tuple[float, float, float]
 
 # Shared ---------------------------------------------------------------------
-TASK_DENSITY = 400.0          # kg/m^3, ours (spec section 1)
+# The task objects weigh what their print would (spec section 1, 12-05; was 400 kg/m^3): PLA, a 0.8 mm shell on
+# every face, 15 % infill; effective density 1240 x (s + f (1 - s)), s = 0.0008 x area / volume, a solid body's
+# inertia at that density (the play blocks use the same rule, isaacsimenvs/tasks/play/utils/object_size_distributions.py).
+PLA_DENSITY = 1240.0          # kg/m^3, datasheet
+PRINT_SHELL = 0.0008          # m
+TASK_INFILL = 0.15
 BASE_PLATE = 0.010            # their hole's 10 mm base plate
 WALL_THICK = 0.030            # spec: 30 mm walls
 FIXTURE_MASS = 10.0           # as their hole (kinematic in the env anyway)
@@ -140,6 +145,31 @@ def pocket_boxes(tol_mm: float = FLIP_TOL_MM) -> List[Box]:
 
 
 # ---------------------------------------------------------------------------
+def boxes_area_volume(boxes: Iterable[Box]):
+    """Outer surface area (m^2) and volume (m^3) of axis-aligned boxes that touch face to face and don't
+    overlap (the area of every shared face counted out twice)."""
+    boxes = list(boxes)
+    area = sum(2 * (b.size[0] * b.size[1] + b.size[1] * b.size[2] + b.size[0] * b.size[2]) for b in boxes)
+    vol = sum(b.volume for b in boxes)
+    for i, a in enumerate(boxes):
+        for b in boxes[i + 1:]:
+            for k in range(3):
+                if abs(a.hi[k] - b.lo[k]) < 1e-9 or abs(b.hi[k] - a.lo[k]) < 1e-9:
+                    o = 1.0
+                    for j in range(3):
+                        if j != k:
+                            o *= max(0.0, min(a.hi[j], b.hi[j]) - max(a.lo[j], b.lo[j]))
+                    area -= 2 * o
+    return area, vol
+
+
+def printed_density(boxes: Iterable[Box], infill: float = TASK_INFILL) -> float:
+    """Effective density (kg/m^3) of a printed object: PLA shell of PRINT_SHELL on every outer face, infill inside."""
+    area, vol = boxes_area_volume(boxes)
+    shell = min(1.0, PRINT_SHELL * area / vol)
+    return PLA_DENSITY * (shell + infill * (1.0 - shell))
+
+
 # Mass properties (uniform density, boxes, parallel axis)
 # ---------------------------------------------------------------------------
 

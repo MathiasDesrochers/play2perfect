@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- P2P-LEAP task 2 block: base 120 x 60 x 30 + step 60 x 60 x 20 on the +x half, 400 kg/m^3; origin at the bounding-box centre (tasks spec 4). Written by evaluation/problems/p2p_tasks/make_assets.py. -->
+<!-- P2P-LEAP task 2 block: base 120 x 60 x 30 + step 60 x 60 x 20 on the +x half, printed mass (PLA, 0.8 mm shell, 15 % infill; tasks spec 1); origin at the bounding-box centre (tasks spec 4). Written by evaluation/problems/p2p_tasks/make_assets.py. -->
 <robot name="flip_block">
   <material name="block_blue"><color rgba="0.1569 0.4000 0.8000 1.0"/></material>
   <link name="flip_block">
@@ -23,8 +23,8 @@
     </collision>
     <inertial>
       <origin xyz="0.007500 0.000000 -0.003750" rpy="0 0 0"/>
-      <mass value="0.115200"/>
-      <inertia ixx="5.550000e-05" ixy="0.000000e+00" ixz="-1.620000e-05" iyy="1.527000e-04" iyz="0.000000e+00" izz="1.663200e-04"/>
+      <mass value="0.078864"/>
+      <inertia ixx="3.799437e-05" ixy="0.000000e+00" ixz="-1.109025e-05" iyy="1.045359e-04" iyz="0.000000e+00" izz="1.138599e-04"/>
     </inertial>
   </link>
 </robot>

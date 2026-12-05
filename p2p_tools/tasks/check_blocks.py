@@ -3,7 +3,8 @@
 Generates the pool exactly as the Play env does with ``object_set: blocks``
 (seed 42, their sampling order and URDF emitter, shuffle on), then reads every
 URDF back: box sizes and masses (min, max, histograms), none over 0.4 kg, and
-mass = density x volume.
+each block's density within the print rule's range for its size (infill 10-15 %,
+tasks spec 1, 12-05: masses 15-192 g).
 
     python p2p_tools/tasks/check_blocks.py --out <dir>
 """
@@ -37,7 +38,9 @@ def main() -> None:
         object_set="blocks", handle_head_types=("hammer",), num_per_type=100,
         num_blocks=1000, out_dir=tmp, shuffle=True,
     )
-    sizes, masses, dens, kinds = [], [], [], []
+    from _p2p_play_utils.object_size_distributions import BLOCK_INFILL_MAX, BLOCK_INFILL_MIN, printed_density
+
+    sizes, masses, dens, kinds, infill = [], [], [], [], []
     for p in paths:
         boxes, m, _ = urdf_boxes(Path(p))
         assert len(boxes) == 1, p
@@ -45,6 +48,8 @@ def main() -> None:
         sizes.append(s)
         masses.append(m)
         dens.append(m / (s[0] * s[1] * s[2]))
+        lo, hi = printed_density(s, 0.0), printed_density(s, 1.0)
+        infill.append((dens[-1] - lo) / (hi - lo))  # the infill fraction this density implies
         kinds.append(Path(p).name.split("_")[1])
     sizes = np.array(sizes) * 1000.0  # mm
     masses = np.array(masses) * 1000.0  # g
@@ -63,6 +68,7 @@ def main() -> None:
         "mass_g_mean": float(masses.mean()),
         "mass_g_median": float(np.median(masses)),
         "density_kg_m3": [float(dens.min()), float(dens.max())],
+        "infill_implied": [float(min(infill)), float(max(infill))],
         "over_400g": int((masses > 400.0).sum()),
         "over_300g": int((masses > 300.0).sum()),
         "scale_obs_max_err_mm": scale_err,
@@ -74,7 +80,8 @@ def main() -> None:
         and 60 <= res["length_mm"][0] and res["length_mm"][1] <= 160
         and 30 <= res["width_mm"][0] and res["width_mm"][1] <= 70
         and 30 <= res["height_mm"][0] and res["height_mm"][1] <= 70
-        and 300 <= res["density_kg_m3"][0] and res["density_kg_m3"][1] <= 500
+        and BLOCK_INFILL_MIN - 1e-9 <= res["infill_implied"][0] and res["infill_implied"][1] <= BLOCK_INFILL_MAX + 1e-9
+        and 14.5 <= res["mass_g"][0] and res["mass_g"][1] <= 192.5
         and res["over_400g"] == 0 and scale_err < 1e-6
     )
     res["pass"] = bool(ok)

@@ -25,6 +25,7 @@ from .object_size_distributions import (
     ObjectSizeDistribution,
     Scale2,
     Scale3,
+    printed_density,
 )
 
 Scale = Union[Scale2, Scale3]
@@ -370,6 +371,8 @@ def generate_handle_head_urdfs(
             h_scale = tuple(float(x) for x in handle_scales[idx])
             head = tuple(float(x) for x in head_scales[idx]) if head_scales is not None else None
             h_d = float(handle_densities[idx])
+            if getattr(dist, "print_infill", False):  # P2P-LEAP blocks: the draw is the infill fraction
+                h_d = printed_density(_scale_to_3d(np.asarray(h_scale)), h_d)
             head_d = float(head_densities[idx]) if head_densities is not None else None
 
             fname = (
