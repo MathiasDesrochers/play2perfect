@@ -44,7 +44,9 @@ if final:
     try:
         import torch
 
-        ep = int(torch.load(p, map_location="cpu", weights_only=False).get("epoch"))
+        d = torch.load(p, map_location="cpu", weights_only=False)
+        d = d[0] if (isinstance(d, dict) and 0 in d and "epoch" not in d) else d  # rl_games saves {0: state} here
+        ep = int(d["epoch"])
     except Exception as e:  # noqa: BLE001
         print(f"# could not read the epoch of {p}: {e}", file=sys.stderr)
     rows.append((p.stat().st_mtime, ep if ep is not None else -1, p))
