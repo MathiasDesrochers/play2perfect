@@ -33,6 +33,7 @@ def main() -> int:
     ap.add_argument("--min-episode-steps", type=int, default=100)
     ap.add_argument("--max-steps", type=int, default=3000)
     ap.add_argument("--block-size", type=int, default=None, help="SAPG expl_coef_block_size (unused by the player)")
+    ap.add_argument("--over-hole-mm", type=float, default=25.0, help="seated depth only within this xy radius of the fixture axis")
     ap.add_argument("--poselog", default=None)
     ap.add_argument("--tag", default=None)
     ap.add_argument("--out", required=True)
@@ -81,7 +82,12 @@ def main() -> int:
         live = ~done_once & ~dones
         low = _isaac.lowest_point_z(env.object.data.root_pos_w - origins, env.object.data.root_quat_w, corners)
         rim_z = env.hole_pos[:, 2] + rim
-        depth = torch.where(live, torch.maximum(depth, rim_z - low), depth)
+        # seated depth counts only while the object is over the opening (its centre within
+        # --over-hole-mm of the fixture axis in xy): a peg lying on the table beside the hole
+        # (60 mm below the rim) or fallen off it is not inserted
+        obj_xy = (env.object.data.root_pos_w - origins)[:, :2]
+        over = torch.linalg.norm(obj_xy - env.hole_pos[:, :2], dim=1) < args.over_hole_mm / 1000.0
+        depth = torch.where(live & over, torch.maximum(depth, rim_z - low), depth)
         if log is not None and not bool(done_once[0]) and not bool(dones[0]):
             log.add()
         newly = dones & ~done_once
@@ -108,6 +114,7 @@ def main() -> int:
         "success_rate": round(float(full[valid].float().mean()), 4) if nv else None,
         "mean_goal_ratio": round(float(ratio[valid].mean()), 4) if nv else None,
         "insertion_tolerance_m": float(env.cfg.precise_assembly.insertion_success_tolerance),
+        "seated_depth_rule": f"max over the episode of rim height - object lowest point, only while the object centre is within {args.over_hole_mm} mm of the fixture axis (xy)",
         "seated_depth_mm_successful": (
             {"mean": round(float(dsucc.mean()) * 1000, 1), "min": round(float(dsucc.min()) * 1000, 1),
              "max": round(float(dsucc.max()) * 1000, 1)} if dsucc.numel() else None
