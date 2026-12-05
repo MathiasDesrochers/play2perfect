@@ -9,7 +9,9 @@ from the Play2Perfect-LEAP robot spec (12-04).
   Panda). Links and joints renamed `fer_*` → `panda_*`; the accelerometer frames, `base` and `fer_link8` dropped;
   meshes `meshes/panda/{visual,collision}` (Apache-2.0, `franka_description`'s LICENSE).
 - **LEAP right hand:** `leap-hand/LEAP_Hand_Sim` at `150bc3d`, `assets/leap_hand/robot.urdf`, meshes in
-  `meshes/leap_right/`. Joints renamed from `0`…`15` to the MuJoCo Menagerie LEAP's names (USD prim names can't
+  `meshes/leap_right/`; its collisions are each mesh's convex hull, `meshes/leap_right/collision/*_hull.stl`
+  (lane TI, 12-05: the shape Isaac's importer makes anyway, at 214-1,082 triangles instead of 9-87k, because
+  every env keeps its own copy of the collision meshes in host RAM). Joints renamed from `0`…`15` to the MuJoCo Menagerie LEAP's names (USD prim names can't
   start with a digit; both sims share one set): `1 if_mcp, 0 if_rot, 2 if_pip, 3 if_dip`, `5/4/6/7 mf_*`,
   `9/8/10/11 rf_*`, `12 th_cmc, 13 th_axl, 14 th_mcp, 15 th_ipl`.
 - **Masses and inertias:** DexSuite's MJCFs (`panda_nohand.xml`, `right_hand.xml`), body by body (the link

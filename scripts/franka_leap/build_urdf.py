@@ -126,11 +126,19 @@ def mjcf_inertials(xml_path: Path) -> dict[str, tuple]:
     }
 
 
+def _write_hull(src: Path, dst: Path) -> None:
+    """The convex hull of a mesh file, written as a binary STL in the same frame and units."""
+    import trimesh
+
+    trimesh.load(str(src), force="mesh").convex_hull.export(str(dst))
+
+
 def build(args) -> Path:
     out = Path(args.out)
     (out / "meshes" / "panda" / "visual").mkdir(parents=True, exist_ok=True)
     (out / "meshes" / "panda" / "collision").mkdir(parents=True, exist_ok=True)
     (out / "meshes" / "leap_right").mkdir(parents=True, exist_ok=True)
+    (out / "meshes" / "leap_right" / "collision").mkdir(parents=True, exist_ok=True)
 
     ds = Path(args.dexsuite)
     panda_in = mjcf_inertials(ds / "models/manipulators/franka/assets/panda_nohand.xml")
@@ -203,10 +211,22 @@ def build(args) -> Path:
     leap = ET.parse(leap_path).getroot()
     for link in leap.findall("link"):
         new = copy.deepcopy(link)
-        for mesh in new.iter("mesh"):
-            src = leap_path.parent / mesh.get("filename")
-            shutil.copy2(src, out / "meshes" / "leap_right" / src.name)
-            mesh.set("filename", f"meshes/leap_right/{src.name}")
+        for vis in new.findall("visual"):
+            for mesh in vis.iter("mesh"):
+                src = leap_path.parent / mesh.get("filename")
+                shutil.copy2(src, out / "meshes" / "leap_right" / src.name)
+                mesh.set("filename", f"meshes/leap_right/{src.name}")
+        # Collision: each mesh's convex hull (lane TI, 12-05). The official LEAP URDF collides with its full visual
+        # meshes (9-87k triangles each); Isaac's importer reduces each collision mesh to one convex hull anyway
+        # (lane I, I3), but the scene keeps every env's copy of the full mesh in host RAM (replicate_physics off):
+        # 6,144 envs took 54 GB of hawaii's 60. The hull is the same shape, at 214-1,082 triangles.
+        for col in new.findall("collision"):
+            for mesh in col.iter("mesh"):
+                src = leap_path.parent / mesh.get("filename")
+                dst = out / "meshes" / "leap_right" / "collision" / f"{src.stem}_hull.stl"
+                if not dst.exists():
+                    _write_hull(src, dst)
+                mesh.set("filename", f"meshes/leap_right/collision/{dst.name}")
         mass, ipos, iquat, diag = leap_in[LEAP_LINK_TO_BODY[new.get("name")]]
         _set_inertial(new, mass, ipos, iquat, diag)
         robot.append(new)

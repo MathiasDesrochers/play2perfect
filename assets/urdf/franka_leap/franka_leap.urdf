@@ -238,7 +238,7 @@
     <collision>
       <origin xyz="-0.020095249652862544332 0.025757756134899473244 -0.034722403578460216134" rpy="0 -0 0" />
       <geometry>
-        <mesh filename="meshes/leap_right/palm_lower.stl" />
+        <mesh filename="meshes/leap_right/collision/palm_lower_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -260,7 +260,7 @@
     <collision>
       <origin xyz="0.0084069022611744960438 0.0077662438597169954416 0.014657354985032912051" rpy="1.6375789613220999807e-15 -1.0210473302491019535e-30 1.7177968783327987474e-31" />
       <geometry>
-        <mesh filename="meshes/leap_right/mcp_joint.stl" />
+        <mesh filename="meshes/leap_right/collision/mcp_joint_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -282,7 +282,7 @@
     <collision>
       <origin xyz="0.0096433630922713280131 0.00029999999999998951117 0.00078403401041737645627" rpy="-1.570796326794896558 -1.570796326794896336 0" />
       <geometry>
-        <mesh filename="meshes/leap_right/pip.stl" />
+        <mesh filename="meshes/leap_right/collision/pip_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -304,7 +304,7 @@
     <collision>
       <origin xyz="0.021133352895225002849 -0.0084321191467048792201 0.0097850881620952408213" rpy="-3.141592653589793116 4.5075111242164408299e-32 4.4395481053923607589e-32" />
       <geometry>
-        <mesh filename="meshes/leap_right/dip.stl" />
+        <mesh filename="meshes/leap_right/collision/dip_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -326,7 +326,7 @@
     <collision>
       <origin xyz="0.013286424108533503169 -0.0061142383865419869249 0.014499999999999497666" rpy="3.141592653589793116 1.1993117970061734707e-33 4.4395481053923607589e-32" />
       <geometry>
-        <mesh filename="meshes/leap_right/fingertip.stl" />
+        <mesh filename="meshes/leap_right/collision/fingertip_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -348,7 +348,7 @@
     <collision>
       <origin xyz="0.0084069022611744960438 0.0077662438597169954416 0.014657354985032913786" rpy="1.6375789613220999807e-15 -1.0076465469034000467e-30 2.1209300131419907151e-61" />
       <geometry>
-        <mesh filename="meshes/leap_right/mcp_joint.stl" />
+        <mesh filename="meshes/leap_right/collision/mcp_joint_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -370,7 +370,7 @@
     <collision>
       <origin xyz="0.0096433630922713280131 0.00029999999999999471534 0.00078403401041737645627" rpy="-1.570796326794896558 -1.570796326794896336 0" />
       <geometry>
-        <mesh filename="meshes/leap_right/pip.stl" />
+        <mesh filename="meshes/leap_right/collision/pip_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -392,7 +392,7 @@
     <collision>
       <origin xyz="0.021133352895225002849 -0.0084321191467048653423 0.0097850881620952373519" rpy="-3.141592653589793116 2.1146933785271955805e-32 1.4408183216511868558e-31" />
       <geometry>
-        <mesh filename="meshes/leap_right/dip.stl" />
+        <mesh filename="meshes/leap_right/collision/dip_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -414,7 +414,7 @@
     <collision>
       <origin xyz="0.01328642410853349623 -0.0061142383865420008027 0.014499999999999495931" rpy="3.141592653589793116 -4.3179597882835943107e-33 1.4408183216511868558e-31" />
       <geometry>
-        <mesh filename="meshes/leap_right/fingertip.stl" />
+        <mesh filename="meshes/leap_right/collision/fingertip_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -436,7 +436,7 @@
     <collision>
       <origin xyz="0.0084069022611744995133 0.0077662438597169963089 0.014657354985032913786" rpy="1.6375789613220999807e-15 -1.0059504988632626953e-30 5.729641584552035421e-32" />
       <geometry>
-        <mesh filename="meshes/leap_right/mcp_joint.stl" />
+        <mesh filename="meshes/leap_right/collision/mcp_joint_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -458,7 +458,7 @@
     <collision>
       <origin xyz="0.0096433630922713314826 0.00029999999999998083755 0.00078403401041737645627" rpy="-1.570796326794896558 -1.570796326794896336 0" />
       <geometry>
-        <mesh filename="meshes/leap_right/pip.stl" />
+        <mesh filename="meshes/leap_right/collision/pip_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -480,7 +480,7 @@
     <collision>
       <origin xyz="0.021133352895225006318 -0.0084321191467048653423 0.0097850881620952373519" rpy="-3.141592653589793116 -1.4095651113919093005e-33 1.5565411607615035382e-32" />
       <geometry>
-        <mesh filename="meshes/leap_right/dip.stl" />
+        <mesh filename="meshes/leap_right/collision/dip_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -502,7 +502,7 @@
     <collision>
       <origin xyz="0.013286424108533501434 -0.0061142383865419869249 0.0144999999999994994" rpy="3.141592653589793116 8.6170716950575402125e-33 1.5565411607615035382e-32" />
       <geometry>
-        <mesh filename="meshes/leap_right/fingertip.stl" />
+        <mesh filename="meshes/leap_right/collision/fingertip_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -524,7 +524,7 @@
     <collision>
       <origin xyz="-0.0053566369077286714317 0.00029999999999999991951 0.00078403401041737819099" rpy="-1.570796326794896558 -1.570796326794896336 0" />
       <geometry>
-        <mesh filename="meshes/leap_right/pip.stl" />
+        <mesh filename="meshes/leap_right/collision/pip_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -546,7 +546,7 @@
     <collision>
       <origin xyz="0.011961920770611186859 -5.3082538364890297089e-16 -0.015852648956664199681" rpy="1.570796326794896558 1.6050198443300152637e-46 -3.9204996250525192755e-59" />
       <geometry>
-        <mesh filename="meshes/leap_right/thumb_pip.stl" />
+        <mesh filename="meshes/leap_right/collision/thumb_pip_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -568,7 +568,7 @@
     <collision>
       <origin xyz="0.043968715707239175439 0.057952952973709198625 -0.0086286764493694757122" rpy="1.9428902930940098942e-16 3.2751579226442200773e-15 1.1123758529657360012e-46" />
       <geometry>
-        <mesh filename="meshes/leap_right/thumb_dip.stl" />
+        <mesh filename="meshes/leap_right/collision/thumb_dip_hull.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -590,7 +590,7 @@
     <collision>
       <origin xyz="0.062559538462667388381 0.078459682911396988469 0.048992911807332215068" rpy="4.3790577010156367543e-47 -3.3306690738754701143e-16 1.2042408677791935383e-46" />
       <geometry>
-        <mesh filename="meshes/leap_right/thumb_fingertip.stl" />
+        <mesh filename="meshes/leap_right/collision/thumb_fingertip_hull.stl" />
       </geometry>
     </collision>
     <inertial>

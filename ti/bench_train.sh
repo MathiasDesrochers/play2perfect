@@ -16,7 +16,13 @@ esac
 cd "$WT"; echo "commit $(git rev-parse --short HEAD) host $(hostname) kind $KIND num_envs $N epochs $EP extra [${*:5}]" > "$OUT/meta.txt"
 nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader >> "$OUT/meta.txt"
 # each second: time, card MiB, RSS MiB of this run's python (matched by its hydra dir), host MemAvailable MiB
-( while sleep 1; do echo "$(date +%s) $(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits) $(ps -eo rss=,args= | grep -F "$OUT/run" | grep python | grep -v grep | awk '{s+=$1} END {print int(s/1024)}') $(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)"; done > "$OUT/gpu.txt" ) & MON=$!
+# Host-RAM guard (lane R's mem_watchdog rule, inline; added after TI1's first Play launch took hawaii to 1.5 GB free):
+# MemAvailable < 6 GB kills this run only.
+( while sleep 1; do
+    av=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
+    echo "$(date +%s) $(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits) $(ps -eo rss=,args= | grep -F "$OUT/run" | grep python | grep -v grep | awk '{s+=$1} END {print int(s/1024)}') $av"
+    if [ "$av" -lt 6144 ]; then echo "$(date -Is) MemAvailable ${av} MiB < 6 GB: killed this run" >> "$OUT/meta.txt"; pkill -KILL -f "hydra.run.dir=$OUT/run"; fi
+  done > "$OUT/gpu.txt" ) & MON=$!
 t0=$(date +%s)
 run_py -u isaacsimenvs/train.py --task $TASK --agent rl_games_sapg_cfg_entry_point --headless \
   env.scene.num_envs=$N agent.params.config.max_epochs=$EP agent.params.config.save_frequency=100000 \

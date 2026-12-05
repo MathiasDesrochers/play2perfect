@@ -1,0 +1,26 @@
+#!/bin/bash
+# Lane TI: score checkpoints of a Franka + LEAP PreciseAssembly run with their offline eval (ti/eval_batch.py, lane R's
+# copy), for the success curve and the time to solve. Lane R's repro/eval_ckpts.sh, with the Franka + LEAP task and a
+# checkpoint list from ti/list_ckpts.py (the run's final checkpoint included).
+#   bash ti/eval_ckpts.sh <run_out_dir> <problem> <num_envs> <seed> [ckpts.txt]
+# One line per checkpoint in <out>/ckpt_evals_seed<seed>.jsonl: epoch, hours since launch, env-steps of this run, wall s,
+# the card's peak MiB, their RESULT_JSON (success_rate over the valid first episodes, n_valid, ...). Resumable.
+set -u
+OUT=$1; PROB=$2; N=$3; SEED=$4; LIST=${5:-}
+WT=$(cd "$(dirname "$0")/.." && pwd); . "$WT/ti/_run_py.sh"
+TASK=Isaacsimenvs-PreciseAssemblyFrankaLeap-Direct-v0
+J="$OUT/ckpt_evals_seed$SEED.jsonl"; D="$OUT/ckpt_evals"; mkdir -p "$D"
+if [ -z "$LIST" ]; then LIST="$OUT/ckpts.txt"; run_py ti/list_ckpts.py "$OUT" > "$LIST"; fi
+while read -r ck ep hrs steps; do
+  [ -z "$ck" ] && continue
+  grep -qF "\"checkpoint\": \"$ck\"" "$J" 2>/dev/null && continue
+  tag=$(basename "$ck" .pth)_ep$ep
+  t0=$(date +%s)
+  ( while sleep 2; do nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits; done > "$D/$tag.gpu.txt" ) & MON=$!
+  run_py -u ti/eval_batch.py --worker --task "$TASK" --problem "$PROB" --checkpoint-path "$ck" --num-envs "$N" --seed "$SEED" > "$D/$tag.seed$SEED.log" 2>&1 < /dev/null
+  kill $MON 2>/dev/null
+  line=$(grep '^RESULT_JSON ' "$D/$tag.seed$SEED.log" | tail -1 | sed 's/^RESULT_JSON //')
+  peak=$(sort -n "$D/$tag.gpu.txt" | tail -1)
+  echo "{\"checkpoint\": \"$ck\", \"epoch\": $ep, \"hours\": $hrs, \"env_steps\": $steps, \"seed\": $SEED, \"wall_s\": $(( $(date +%s)-t0 )), \"card_peak_MiB\": ${peak:-null}, \"result\": ${line:-null}}" | tee -a "$J"
+done < "$LIST"
+echo CKPT_EVALS_DONE
