@@ -28,6 +28,9 @@ p = argparse.ArgumentParser()
 p.add_argument("--task", default="Isaacsimenvs-PlayFrankaLeap-Direct-v0")
 p.add_argument("--out", required=True)
 p.add_argument("--hold-s", type=float, default=3.5)
+p.add_argument("--self-collision", choices=("cfg", "on", "off"), default="cfg",
+               help="robot self-collision: as the task cfg sets it (on for franka_leap), or forced on or "
+                    "off (off tells contact between the hand's own links from the drive's reach)")
 AppLauncher.add_app_launcher_args(p)
 args = p.parse_args()
 args.headless = True
@@ -51,6 +54,9 @@ N = spec.num_joints
 cfg.scene.num_envs = N
 cfg.scene.env_spacing = 3.0
 cfg.assets.num_assets_per_type = 1
+if args.self_collision != "cfg":
+    cfg.robot_self_collision = args.self_collision == "on"
+report["robot_self_collision"] = bool(cfg.robot_self_collision)
 t1 = time.time()
 env = _instantiate_env(args.task, cfg)
 env.reset()
@@ -80,6 +86,11 @@ def _get(name):
 physx = {k: _get(k) for k in ("get_dof_max_forces", "get_dof_stiffnesses", "get_dof_dampings", "get_dof_armatures",
                               "get_dof_friction_coefficients", "get_dof_max_velocities", "get_dof_limits")}
 physx["masses"] = _get("get_masses")
+physx["get_dof_friction_properties"] = _get("get_dof_friction_properties")
+try:
+    physx["lab_joint_friction_coeff"] = robot.data.joint_friction_coeff[0].cpu().tolist()
+except Exception as e:
+    physx["lab_joint_friction_coeff"] = f"n/a ({type(e).__name__})"
 report["physx_per_dof"] = {"joints": lab_joints, **physx}
 hand_ids = [lab_joints.index(j) for j in spec.hand_joint_names]
 mf = physx["get_dof_max_forces"]
@@ -200,6 +211,7 @@ Path(args.out).parent.mkdir(parents=True, exist_ok=True)
 Path(args.out).write_text(json.dumps(report, indent=1, default=str))
 print("CHECK sizes", report["sizes"], flush=True)
 print("CHECK fingertips", report["fingertip_bodies_in_obs_order"], "palm", report["palm_body"], flush=True)
+print("CHECK self collision", report["robot_self_collision"], "joint friction (Lab)", physx["lab_joint_friction_coeff"], flush=True)
 print("CHECK hand max force setting", report["I4_hand_max_force_setting"], flush=True)
 print("CHECK combine modes", modes, report["sim_default_material"], flush=True)
 print("CHECK default palm centre", [round(x, 4) for x in pc.tolist()], flush=True)
