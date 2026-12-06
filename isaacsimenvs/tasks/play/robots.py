@@ -456,6 +456,10 @@ def _franka_leap_self_collision_filter() -> dict[str, tuple[str, ...]]:
         pairs.update(zip(links[:-1], links[1:]))
         pairs.add((palm, chain[1]))
     pairs.add((palm, "thumb_dip"))  # decision 11 (lane I Q3): the palm hull overlaps thumb_dip 5 mm at the zero pose
+    # Decision 12 (12-06): each finger's dip-mcp_joint, so the side joint and the PIP reach the maker's limits as in
+    # Genesis (lane TD, TD0); the hulls stopped them at about +-0.2 and -0.05 rad (lane I, I3; lane TI, TI0).
+    for chain in _LEAP_FINGERS[:3]:
+        pairs.add((chain[0], chain[2]))
     out: dict[str, set[str]] = {}
     for a, b in pairs:
         out.setdefault(a, set()).add(b)
