@@ -200,7 +200,10 @@ def reset_touch_obs(env, env_ids: torch.Tensor) -> None:
 def touch_observations(env) -> tuple[dict[str, torch.Tensor], dict[str, torch.Tensor]]:
     """(clean fields for the critic, noisy fields for the actor)."""
     cfg = env.cfg.touch_obs
-    fresh = (env.episode_length_buf > 0).float().unsqueeze(-1)  # 0 at an episode's first step
+    # 0 at an episode's first step: Play zeroes episode_length_buf at each goal too, so their rule (obs_utils'
+    # _episode_start): the counter at 0 and no goal reached yet.
+    start = (env.episode_length_buf == 0) & (env._successes == 0)
+    fresh = (~start).float().unsqueeze(-1)
     clean: dict[str, torch.Tensor] = {}
     noisy: dict[str, torch.Tensor] = {}
     if getattr(env, "_to_effort_on", False):
