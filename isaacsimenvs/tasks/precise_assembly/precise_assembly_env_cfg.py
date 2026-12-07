@@ -146,7 +146,7 @@ class PreciseAssemblyFrankaLeapEnvCfg(PreciseAssemblyEnvCfg):
     robot_self_collision: bool = True
     action_space: int = 23  # 7-DOF Panda + 16-DOF LEAP
     assets: PreciseAssemblyAssetsCfg = PreciseAssemblyAssetsCfg(
-        robot_urdf="assets/urdf/franka_leap/franka_leap.urdf",
+        robot_urdf="assets/urdf/franka_leap/franka_leap_trainA.urdf",
     )
     reward: RewardCfg = RewardCfg(fingertip_distance_from_pad=True)
 

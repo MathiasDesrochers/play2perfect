@@ -20,8 +20,8 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "p2p_tools" / "tasks"))
-import _isaac  # noqa: E402
+import _fl  # noqa: E402  (ti/: lane T's helper, the hand's URDF from $TI_ROBOT_URDF)
+from _fl import _isaac  # noqa: E402
 
 
 def main() -> int:

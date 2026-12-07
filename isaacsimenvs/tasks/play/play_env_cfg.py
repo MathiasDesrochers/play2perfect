@@ -644,7 +644,7 @@ class PlayFrankaLeapEnvCfg(PlayEnvCfg):
     robot_self_collision: bool = True
     action_space: int = 23  # 7-DOF Panda + 16-DOF LEAP
     sim: SimulationCfg = _default_sim_cfg(gpu_max_rigid_patch_count=2**21)
-    assets: AssetsCfg = AssetsCfg(robot_urdf="assets/urdf/franka_leap/franka_leap.urdf")
+    assets: AssetsCfg = AssetsCfg(robot_urdf="assets/urdf/franka_leap/franka_leap_trainA.urdf")
     reward: RewardCfg = RewardCfg(fingertip_distance_from_pad=True)
 
 

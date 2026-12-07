@@ -21,3 +21,11 @@ guard is inline here), and on lane T's evals in `p2p_tools/tasks/` (run unchange
 - `eval_play_multi.py`: T4's eval on many Play checkpoints with the scene built once.
 - `chain.sh`: the sheet's steps 3-6 as one detached chain, one log (`$P2P/logs/lane-ti_chain.log`), a DONE or FAILED
   line per stage, `CHAIN_TI_DONE` at the end.
+
+## The hand's training ranges (decision 13)
+- `TI_ROBOT_URDF` names the URDF every training and eval of a chain uses: `assets/urdf/franka_leap/franka_leap_trainA.urdf`
+  (variant A, side joints ±15°, the task configs' default) or `…_trainB.urdf` (variant B, ±2°, as their Sharpa);
+  `franka_leap.urdf` keeps the maker's ranges (reference). `chain.sh` requires it; `train.sh` passes it as
+  `env.assets.robot_urdf`, `eval_ckpts.sh` as `--env-override`, the `_fl` evals through `_fl.py`.
+- On hormoz (variant B): `P2P_CONTAINER=1` (lane R's Isaac container), `TI_NICE=10`, and `NEED_PLAY` / `NEED_PA` /
+  `NEED_RAM` so that decision 7's room (8 GB of the card, 12 GB of RAM) stays free at our peak with lane TD counted.

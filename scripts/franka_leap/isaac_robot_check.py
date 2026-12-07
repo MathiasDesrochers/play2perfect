@@ -34,6 +34,9 @@ p.add_argument("--self-collision", choices=("cfg", "on", "off"), default="cfg",
 p.add_argument("--extra-filter", default="",
                help="extra self-collision pairs to filter, 'a:b,c:d' (bodies after the merge), to test a change "
                     "to RobotSpec.self_collision_filter without editing it")
+p.add_argument("--robot-urdf", default="",
+               help="cfg.assets.robot_urdf for this check (e.g. assets/urdf/franka_leap/franka_leap_trainB.urdf); "
+                    "default: the task config's")
 AppLauncher.add_app_launcher_args(p)
 args = p.parse_args()
 args.headless = True
@@ -49,6 +52,9 @@ from evaluation.eval_isaacsim import _instantiate_env, _load_env_cfg
 report = {"task": args.task, "kit_boot_s": time.time() - t0}
 
 cfg = _load_env_cfg(args.task)
+if args.robot_urdf:
+    cfg.assets.robot_urdf = args.robot_urdf
+report["robot_urdf"] = cfg.assets.robot_urdf
 spec_name = cfg.robot
 from isaacsimenvs.tasks.play.robots import get_robot_spec
 

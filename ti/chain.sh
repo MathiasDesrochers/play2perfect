@@ -12,10 +12,19 @@
 #   ft2        ft4's last checkpoint fine-tuned on bigpeg.tol2mm                        -> TI4
 #   flip       Play's last checkpoint fine-tuned on flipblock.tol4mm                    -> TI5
 # A stage whose start checkpoint is missing says FAILED and the chain goes on. Others' jobs on the card: wait, never kill.
+# Decision 13 (12-06): TI_ROBOT_URDF names the hand's training ranges (required: franka_leap_trainA.urdf on hawaii,
+# franka_leap_trainB.urdf on hormoz); every training and eval of the chain uses it. On hormoz: P2P_CONTAINER=1 (lane R's
+# Isaac container), TI_NICE=10, and NEED_* / NEED_RAM set so decision 7's room (8 GB of card, 12 GB of RAM) stays free
+# at our peak with lane TD's job counted.
 set -u
-. /usr/local/data2/mdesro4/p2p-leap/env.sh
-WT=$(cd "$(dirname "$0")/.." && pwd); cd "$WT"; . ti/_run_py.sh
+WT=$(cd "$(dirname "$0")/.." && pwd)
+. "$(cd "$WT/../../.." && pwd)/env.sh"   # the machine's p2p-leap/env.sh (hawaii data2, hormoz data)
+cd "$WT"; . ti/_run_py.sh
+: "${TI_ROBOT_URDF:?set TI_ROBOT_URDF to the URDF of the hand, decision 13}"
+export TI_ROBOT_URDF P2P_CONTAINER=${P2P_CONTAINER:-0} TI_NICE=${TI_NICE:-0}
+VARIANT=${VARIANT:-$(basename "$TI_ROBOT_URDF" .urdf | sed 's/franka_leap_train//')}
 R=${R:-$P2P/runs/lane-ti}; L=${L:-$P2P/logs/lane-ti_chain.log}
+NEED_RAM=${NEED_RAM:-0}                         # MiB of host MemAvailable needed to start a job
 PA_N=${PA_N:-6144}; PA_B=${PA_B:-1024}          # every PreciseAssembly run (decision 3; TI1)
 PLAY_N=${PLAY_N:-6144}; PLAY_B=${PLAY_B:-1024}  # Play: decision 3's step down (TI1: 12,288 left 1.8 GB of the card)
 H_SCRATCH=${H_SCRATCH:-4}; H_PLAY=${H_PLAY:-24}; H_FT=${H_FT:-3}
@@ -26,13 +35,14 @@ STAGES=${STAGES:-"scratch10 play ft10 ft4 ft2 flip"}
 TRAIN_EXTRA=${TRAIN_EXTRA:-}                     # extra hydra overrides for every training (smoke tests only)
 mkdir -p "$R" "$(dirname "$L")"
 rm -f "$R/CHAIN_TI_DONE"
-say() { echo "[lane-ti] $(date '+%F %T') $*" | tee -a "$L"; }
-wait_card() {  # <MiB free needed>
-  local need=$1 n=0 free
+say() { echo "[lane-ti $VARIANT] $(date '+%F %T') $*" | tee -a "$L"; }
+wait_card() {  # <MiB free needed on the card>; also NEED_RAM MiB of host MemAvailable
+  local need=$1 n=0 free avail
   while :; do
     free=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | head -1)
-    [ "$free" -ge "$need" ] && return 0
-    [ $((n % 15)) = 0 ] && say "waiting for the card: $free MiB free, need $need ($(nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader | tr '\n' ' '))"
+    avail=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
+    [ "$free" -ge "$need" ] && [ "$avail" -ge "$NEED_RAM" ] && return 0
+    [ $((n % 15)) = 0 ] && say "waiting for room: card $free MiB free (need $need), RAM $avail MiB available (need $NEED_RAM) ($(nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader | tr '\n' ' '))"
     n=$((n+1)); sleep 60
   done
 }
@@ -99,7 +109,7 @@ play_stage() {
   say "play DONE"
 }
 start_of() { cat "$R/$1/FINAL_CKPT.txt" 2>/dev/null; }
-say "chain start, commit $(git rev-parse --short HEAD), stages [$STAGES], PA $PA_N/$PA_B, Play $PLAY_N/$PLAY_B, budgets ${H_SCRATCH}/${H_PLAY}/${H_FT} h"
+say "chain start, commit $(git rev-parse --short HEAD), host $(hostname), hand $TI_ROBOT_URDF, container $P2P_CONTAINER, nice $TI_NICE, stages [$STAGES], PA $PA_N/$PA_B, Play $PLAY_N/$PLAY_B, budgets ${H_SCRATCH}/${H_PLAY}/${H_FT} h, room card $NEED_PLAY/$NEED_PA MiB, RAM $NEED_RAM MiB"
 for st in $STAGES; do
   case $st in
     scratch10) pa_stage scratch10 bigpeg.tol10mm "$H_SCRATCH" none ;;
