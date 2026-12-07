@@ -25,6 +25,17 @@ export TI_ROBOT_URDF P2P_CONTAINER=${P2P_CONTAINER:-0} TI_NICE=${TI_NICE:-0}
 VARIANT=${VARIANT:-$(basename "$TI_ROBOT_URDF" .urdf | sed 's/franka_leap_train//')}
 R=${R:-$P2P/runs/lane-ti}; L=${L:-$P2P/logs/lane-ti_chain.log}
 NEED_RAM=${NEED_RAM:-0}                         # MiB of host MemAvailable needed to start a job
+# hormoz (decision 7, TD counted at its peak): while lane TD's chain runs, keep RESERVE_TD_MIB of the card for its job
+# (its peak), whether or not its GPU job is up at that moment, so variant B never takes room TD will need.
+RESERVE_TD_MIB=${RESERVE_TD_MIB:-0}; TD_CHAIN_PATTERN=${TD_CHAIN_PATTERN:-scripts/p2p/td/chain_td.sh}
+td_reserve() {  # MiB still to keep for lane TD's job beyond what it holds now
+  [ "$RESERVE_TD_MIB" -gt 0 ] && pgrep -f "$TD_CHAIN_PATTERN" > /dev/null || { echo 0; return; }
+  local now=0 pid m
+  while IFS=', ' read -r pid m; do
+    tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q "p2p-leap/envs/p2p-dexsuite" && now=$((now + m))
+  done < <(nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits)
+  echo $(( RESERVE_TD_MIB > now ? RESERVE_TD_MIB - now : 0 ))
+}
 PA_N=${PA_N:-6144}; PA_B=${PA_B:-1024}          # every PreciseAssembly run (decision 3; TI1)
 PLAY_N=${PLAY_N:-6144}; PLAY_B=${PLAY_B:-1024}  # Play: decision 3's step down (TI1: 12,288 left 1.8 GB of the card)
 H_SCRATCH=${H_SCRATCH:-4}; H_PLAY=${H_PLAY:-24}; H_FT=${H_FT:-3}
@@ -39,10 +50,10 @@ say() { echo "[lane-ti $VARIANT] $(date '+%F %T') $*" | tee -a "$L"; }
 wait_card() {  # <MiB free needed on the card>; also NEED_RAM MiB of host MemAvailable
   local need=$1 n=0 free avail
   while :; do
-    free=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | head -1)
+    free=$(( $(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | head -1) - $(td_reserve) ))
     avail=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
     [ "$free" -ge "$need" ] && [ "$avail" -ge "$NEED_RAM" ] && return 0
-    [ $((n % 15)) = 0 ] && say "waiting for room: card $free MiB free (need $need), RAM $avail MiB available (need $NEED_RAM) ($(nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader | tr '\n' ' '))"
+    [ $((n % 15)) = 0 ] && say "waiting for room: card $free MiB free (lane TD's reserve counted; need $need), RAM $avail MiB available (need $NEED_RAM) ($(nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader | tr '\n' ' '))"
     n=$((n+1)); sleep 60
   done
 }
@@ -109,7 +120,7 @@ play_stage() {
   say "play DONE"
 }
 start_of() { cat "$R/$1/FINAL_CKPT.txt" 2>/dev/null; }
-say "chain start, commit $(git rev-parse --short HEAD), host $(hostname), hand $TI_ROBOT_URDF, container $P2P_CONTAINER, nice $TI_NICE, stages [$STAGES], PA $PA_N/$PA_B, Play $PLAY_N/$PLAY_B, budgets ${H_SCRATCH}/${H_PLAY}/${H_FT} h, room card $NEED_PLAY/$NEED_PA MiB, RAM $NEED_RAM MiB"
+say "chain start, commit $(git rev-parse --short HEAD), host $(hostname), hand $TI_ROBOT_URDF, container $P2P_CONTAINER, nice $TI_NICE, stages [$STAGES], PA $PA_N/$PA_B, Play $PLAY_N/$PLAY_B, budgets ${H_SCRATCH}/${H_PLAY}/${H_FT} h, room card $NEED_PLAY/$NEED_PA MiB, RAM $NEED_RAM MiB, TD reserve $RESERVE_TD_MIB MiB"
 for st in $STAGES; do
   case $st in
     scratch10) pa_stage scratch10 bigpeg.tol10mm "$H_SCRATCH" none ;;
