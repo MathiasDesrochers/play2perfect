@@ -16,6 +16,7 @@ set -u
 ROOT=$1; EPOCHS=$2; shift 2; ARMS="$*"
 WT=$(cd "$(dirname "$0")/.." && pwd); . "$WT/ti/_run_py.sh"
 N=${CE_N:-3072}; BLOCK=$((N / 6)); SAVE=${CE_SAVE_FREQ:-50}
+MB=$((N * 16))  # one minibatch = the whole batch (horizon 16), as lane TI at 6,144 (their yaml: 98,304)
 URDF=${TI_ROBOT_URDF:-assets/urdf/franka_leap/franka_leap_trainA.urdf}
 CE_SCALE=${CE_SCALE:-100.0}; CE_GATE=${CE_GATE:-none}
 PEAK_TRAIN=${CE_PEAK_TRAIN_MIB:-12000}; PEAK_EVAL=${CE_PEAK_EVAL_MIB:-7000}; PEAK_RAM=${CE_PEAK_RAM_MIB:-14000}
@@ -71,7 +72,7 @@ train_arm() {  # <arm>
   nice -n "$NICE" timeout --signal=INT --kill-after=180 "${MAX_H}h" bash -c "$(declare -f run_py); WT=$WT P2P=$P2P P2P_CONTAINER=${P2P_CONTAINER:-0} run_py -u isaacsimenvs/train.py \
     --task Isaacsimenvs-PlayFrankaLeap-Direct-v0 --agent rl_games_sapg_cfg_entry_point --headless \
     env.scene.num_envs=$N agent.params.config.expl_coef_block_size=$BLOCK agent.params.config.max_epochs=$EPOCHS \
-    agent.params.config.save_frequency=$SAVE env.assets.object_set=blocks env.assets.robot_urdf=$URDF $ce \
+    agent.params.config.save_frequency=$SAVE agent.params.config.minibatch_size=$MB agent.params.config.central_value_config.minibatch_size=$MB env.assets.object_set=blocks env.assets.robot_urdf=$URDF $ce \
     hydra.run.dir=$out/run" > "$out/train.log" 2>&1
   local rc=$?
   kill $mon 2>/dev/null
@@ -99,7 +100,7 @@ summary_arm() {  # <arm>
     > "$out/curves.txt" 2>> "$out/eval.log"
 }
 
-say "chain start, commit $(cd "$WT" && git rev-parse --short HEAD), host $(hostname), container ${P2P_CONTAINER:-0}, arms [$ARMS], $N envs / $BLOCK, $EPOCHS epochs each, hand $URDF, scale $CE_SCALE, gate $CE_GATE, save_frequency $SAVE, room: card peak $PEAK_TRAIN + $ROOM_CARD MiB, RAM $PEAK_RAM + $ROOM_RAM MiB, TD reserve $RESERVE_TD_MIB MiB, guards card $GUARD_CARD / RAM $GUARD_RAM MiB"
+say "chain start, commit $(cd "$WT" && git rev-parse --short HEAD), host $(hostname), container ${P2P_CONTAINER:-0}, arms [$ARMS], $N envs / $BLOCK, minibatch $MB, $EPOCHS epochs each, hand $URDF, scale $CE_SCALE, gate $CE_GATE, save_frequency $SAVE, room: card peak $PEAK_TRAIN + $ROOM_CARD MiB, RAM $PEAK_RAM + $ROOM_RAM MiB, TD reserve $RESERVE_TD_MIB MiB, guards card $GUARD_CARD / RAM $GUARD_RAM MiB"
 for arm in $ARMS; do train_arm "$arm"; done
 for arm in $ARMS; do eval_arm "$arm"; summary_arm "$arm"; done
 say "CHAIN_CE_DONE"
