@@ -84,6 +84,8 @@ cfg.assets.num_assets_per_type = 1
 if args.self_collision != "cfg":
     cfg.robot_self_collision = args.self_collision == "on"
 report["robot_self_collision"] = bool(cfg.robot_self_collision)
+# TL0's overlap queries read PhysX's scene-query structures, which Isaac Lab leaves off (queries then find nothing).
+cfg.sim.physx.enable_scene_query_support = True
 t1 = time.time()
 env = _instantiate_env(args.task, cfg)
 env.reset()
@@ -160,11 +162,13 @@ tpos = env.table.data.root_pos_w[0].tolist()
 tq = env.table.data.root_quat_w[0].tolist()  # wxyz
 TABLE_HALF = (0.2375, 0.2, 0.15)  # assets/urdf/table_narrow.urdf's box 0.475 x 0.4 x 0.3, centred on the root
 robot_prefix = "/World/envs/env_0/Robot"
-def _robot_hits(margin, dz=0.0):
+def _robot_hits(margin, dz=0.0, everything=False):
     hits = set()
     def _rep(hit):
         path = str(hit.rigid_body)
-        if path.startswith(robot_prefix):
+        if everything:
+            hits.add(path)
+        elif path.startswith(robot_prefix):
             hits.add(path[len(robot_prefix):] or "/")
         return True
     get_physx_scene_query_interface().overlap_box(
@@ -177,7 +181,9 @@ table_check = {"table_root_world": [tpos[i] - origins_i for i, origins_i in enum
                "robot_shapes_in_table_box_plus_margin": {str(m): _robot_hits(m) for m in margins},
                # the table's DR (table_reset_z_range 0.01 m): the box raised to its highest reset
                "robot_shapes_in_table_box_raised_1cm_plus_0.002": _robot_hits(0.002, dz=0.01),
-               "joint_pos_minus_default_max_abs_rad": float((robot.data.joint_pos[0] - default0[0]).abs().max())}
+               "joint_pos_minus_default_max_abs_rad": float((robot.data.joint_pos[0] - default0[0]).abs().max()),
+               # sanity: every body the 0.002 query meets, any env (the table itself and the block resting on it)
+               "all_bodies_in_table_box_plus_0.002": _robot_hits(0.002, everything=True)}
 free = [m for m in margins if not table_check["robot_shapes_in_table_box_plus_margin"][str(m)]]
 table_check["contact_at_reset"] = bool(table_check["robot_shapes_in_table_box_plus_margin"]["0.002"]) or bool(
     table_check["robot_shapes_in_table_box_raised_1cm_plus_0.002"])
@@ -289,7 +295,9 @@ print("CHECK default palm centre", [round(x, 4) for x in pc.tolist()], flush=Tru
 print("CHECK base", report["robot_base"], [round(x, 4) for x in report["default_pose"]["robot_root_world"]],
       [round(x, 5) for x in report["default_pose"]["robot_root_quat_wxyz"]], flush=True)
 print("CHECK table at reset: contact", report["TL0_table_at_reset"]["contact_at_reset"], "clearance >=",
-      report["TL0_table_at_reset"]["clearance_at_least_m"], flush=True)
+      report["TL0_table_at_reset"]["clearance_at_least_m"], "first robot shapes beyond it",
+      next((v for v in report["TL0_table_at_reset"]["robot_shapes_in_table_box_plus_margin"].values() if v), []),
+      "sanity", report["TL0_table_at_reset"]["all_bodies_in_table_box_plus_0.002"], flush=True)
 print("CHECK I3 max |err| rad", report["I3_max_abs_error_rad"], flush=True)
 for j in canon:
     r = results[j]
