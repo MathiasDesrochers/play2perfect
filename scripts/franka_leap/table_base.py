@@ -296,7 +296,8 @@ def eval_base(y, yaw_deg, criterion="relaxed"):
 def max_margin_pose(base: Base, target_w, fdir_w, n_starts=24):
     """The default arm pose: palm centre on target, palm normal down, fingers along fdir (horizontal);
     among the arm's self-motion, the largest smallest-joint-margin (SLSQP on (q, t): max t, q within
-    [lo + t, hi - t], the pose as equality constraints), from IK solutions at random seeds."""
+    [lo + t, hi - t], the pose as equality constraints), from IK solutions at random seeds; ties broken
+    by the next-smallest margins in order."""
     chain = dp.ArmChain(Urdf(dp.FRANKA_URDF), dp.PALM_CENTER)
     lo, hi = chain.lower, chain.upper
     tb, fb = base.to_base(target_w), base.dir_to_base(fdir_w)
@@ -331,13 +332,16 @@ def max_margin_pose(base: Base, target_w, fdir_w, n_starts=24):
         e = errs(q)
         m = float(np.min(np.minimum(q - lo, hi - q)))
         tried.append({"start_margin": float(x0[7]), "margin": m, "errs": e, "q": [round(float(v), 4) for v in q]})
-        if max(e[0], e[1], e[2]) < 0.01 and (best is None or m > best[1]):
-            best = (q, m, e)
-    return best, tried
+        # The largest smallest margin; ties (the arm's mirror postures share it) go to the larger next
+        # margins, compared in order (lexicographic on the sorted margins, to 1e-4 rad).
+        key = tuple(np.round(np.sort(np.minimum(q - lo, hi - q)), 4))
+        if max(e[0], e[1], e[2]) < 0.01 and (best is None or key > best[3]):
+            best = (q, m, e, key)
+    return (best[:3] if best else None), tried
 
 
-def default_pose_report(base: Base, kin, ref):
-    (q, margin, e), tried = max_margin_pose(base, np.array(ref["palm_center_world"]), np.array(ref["fingers_dir_horizontal"]))
+def default_pose_report(base: Base, kin, ref, n_starts=24):
+    (q, margin, e), tried = max_margin_pose(base, np.array(ref["palm_center_world"]), np.array(ref["fingers_dir_horizontal"]), n_starts)
     chain = dp.ArmChain(Urdf(dp.FRANKA_URDF), dp.PALM_CENTER)
     urdf = Urdf(dp.FRANKA_URDF)
     T = urdf.fk(dict(zip(ARM_JOINTS, q)), base=base.tf())
@@ -376,6 +380,9 @@ def main():
     ap.add_argument("--margin-ys", type=float, nargs="+", default=None,
                     help="only the default pose's largest joint margin at these y (yaw --margin-yaw)")
     ap.add_argument("--margin-yaw", type=float, default=-90.0)
+    ap.add_argument("--report-base", type=float, nargs=2, default=None,
+                    help="one chosen base, y yaw_deg: the reach rule, palm straight down, and the default pose")
+    ap.add_argument("--starts", type=int, default=24, help="IK starts for the default pose's largest margin")
     ARGS = ap.parse_args()
     root = Path(ARGS.assets_root)
     dp.FRANKA_URDF = root / "assets/urdf/franka_leap/franka_leap.urdf"
@@ -392,6 +399,37 @@ def main():
     kin = json.loads(Path(ARGS.kinematics).read_text())
     ref = dp.kuka_reference()
 
+    if ARGS.report_base:
+        y, yaw = ARGS.report_base
+        base = Base(y, yaw)
+        dpr = default_pose_report(base, kin, ref, ARGS.starts)
+        optima = []
+        for t in sorted((t for t in dpr["slsqp_starts"] if max(t["errs"]) < 0.01), key=lambda t: -t["margin"]):
+            q = np.array(t["q"])
+            if all(np.abs(q - np.array(o["q"])).max() > 0.05 for o in optima):
+                optima.append({"margin": t["margin"], "q": t["q"], "self_collision_mm": collider().check(q, base)[0]})
+        rep = {"base": base.p.tolist(), "yaw_deg": yaw, "base_quat_wxyz": base.quat_wxyz(), "kuka_reference": ref,
+               "reach_rule": eval_base(y, yaw, "relaxed"), "palm_down": eval_base(y, yaw, "down"),
+               "default_pose": dpr, "default_pose_optima": optima}
+        Path(ARGS.out).write_text(json.dumps(rep, indent=1, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o)))
+        rr, pdn = rep["reach_rule"], rep["palm_down"]
+        print(f"base {np.round(base.p, 4).tolist()} yaw {yaw} quat {np.round(base.quat_wxyz(), 5).tolist()}")
+        print(f"reach rule {rr['reached_rule']}/{rr['points']}, +8 cm {rr['reached_rule_and_8cm']}, +no self-coll {rr['and_no_self_collision']}; "
+              f"centre line min {rr['min_centre_line_clearance_m']:.3f} m, hulls min {rr['min_arm_hull_to_table_m']:.3f} m, footprint gap {rr['footprint_gap_m']:.4f} m; "
+              f"by set {[(k, v['reached_rule_and_8cm'], v['points']) for k, v in rr['sets'].items()]}")
+        print(f"palm down {pdn['reached_rule']}/{pdn['points']}, +8 cm {pdn['reached_rule_and_8cm']}, +no self-coll {pdn['and_no_self_collision']}; "
+              f"by set {[(k, v['reached_rule'], v['points']) for k, v in pdn['sets'].items()]}")
+        print(f"default q {list(dpr['default_arm_pose'].values())} margin {dpr['min_joint_margin_rad']:.4f} "
+              f"margins {[round(v, 3) for v in dpr['joint_margin_rad'].values()]} errs {dpr['errors_mm_deg_deg']}; "
+              f"clearance {dpr['centre_line_clearance_m']:.3f}, hulls {dpr['arm_hull_to_table_m']:.3f}, self {dpr['self_collision_mm']}")
+        print("palm_lower", np.round(dpr["palm_lower_world"]["pos"], 4).tolist(), np.round(dpr["palm_lower_world"]["quat_wxyz"], 4).tolist(),
+              "link7", np.round(dpr["panda_link7_world"]["pos"], 4).tolist(), np.round(dpr["panda_link7_world"]["quat_wxyz"], 4).tolist(),
+              "palm centre", np.round(dpr["palm_center_world"], 4).tolist(), "minus KUKA mm", np.round(dpr["palm_center_minus_kuka_mm"], 6).tolist())
+        print("pads", {k: np.round(v, 4).tolist() for k, v in dpr["pads_world"].items()})
+        print(f"IK starts {len(dpr['slsqp_starts'])} converged; distinct optima:")
+        for o in optima[:6]:
+            print(f"   margin {o['margin']:.4f} q {np.round(o['q'], 4).tolist()} self {o['self_collision_mm']}")
+        return
     if ARGS.margin_ys:
         out = []
         for y in ARGS.margin_ys:
