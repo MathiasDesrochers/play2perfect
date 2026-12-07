@@ -219,7 +219,7 @@ def add_contact_sensors(env) -> None:
         cfg = ContactSensorCfg(
             prim_path="/World/envs/env_.*/Robot" + rel,
             filter_prim_paths_expr=[obj_expr],
-            track_contact_points=True,
+            track_contact_points=bool(ce.track_points),
             max_contact_data_count_per_prim=int(ce.max_contact_points),
             update_period=0.0,
             history_length=0,
@@ -276,13 +276,18 @@ def compute_contact_bonus(env) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
 
     # Contacts: filtered force and mean contact point per body (N, L).
     forces = torch.stack([s.data.force_matrix_w[:, 0, 0, :] for s in env._ce_sensors], dim=1)   # (N, L, 3)
-    points = torch.stack([s.data.contact_pos_w[:, 0, 0, :] for s in env._ce_sensors], dim=1)    # (N, L, 3)
+    if ce.track_points:
+        points = torch.stack([s.data.contact_pos_w[:, 0, 0, :] for s in env._ce_sensors], dim=1)  # (N, L, 3)
     contact = forces.norm(dim=-1) > float(ce.force_threshold)
 
     body_state = env.robot.data.body_state_w[:, env._ce_body_ids, :]
     ref_w = _apply_local_offset(body_state[..., 0:3], body_state[..., 3:7], env._ce_ref_offsets, (N, L))
-    no_point = ~torch.isfinite(points).all(dim=-1)
-    points = torch.where(no_point.unsqueeze(-1), ref_w, points)
+    if ce.track_points:
+        no_point = ~torch.isfinite(points).all(dim=-1)
+        points = torch.where(no_point.unsqueeze(-1), ref_w, points)
+    else:
+        no_point = torch.ones_like(contact)
+        points = ref_w
     env._ce_contact_points += contact.sum()
     env._ce_fallback_points += (contact & no_point).sum()
 

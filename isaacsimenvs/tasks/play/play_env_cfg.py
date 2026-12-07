@@ -473,6 +473,9 @@ class ContactExplorerCfg:
     rot_threshold_deg: float = 45.0  # situation split: rotation to the goal <= / > this
     force_threshold: float = 0.01  # N, a contact (theirs)
     max_contact_points: int = 8  # Isaac Lab's max_contact_data_count_per_prim
+    # True: each contact at the pair's mean contact point (Isaac Lab's track_contact_points); False: at the
+    # body's pad centre (the palm centre for the palm), which skips PhysX's contact-point buffers.
+    track_points: bool = True
 
 
 # ----------------------------------------------------------------------------
