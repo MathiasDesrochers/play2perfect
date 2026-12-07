@@ -8,7 +8,8 @@ nothing in Play changes). It follows ContactExplorer (arXiv 2603.10971; code git
   needed <= or > ``rot_threshold_deg``), 5 bodies (the 4 fingertips + the palm), 6 faces x ``grid`` x ``grid``
   regions in the block's own frame, scaled by its half-sizes;
 * a contact = the body-block force from a contact sensor filtered to the block > ``force_threshold`` N, located at
-  the pair's mean contact point (the body's pad or palm centre when PhysX gives no point);
+  the body's pad centre (the palm centre for the palm), or with ``track_points`` at the pair's mean contact point
+  (36 % of the throughput instead of 17 % in CE1b; the pad when PhysX gives no point);
 * one counter for all envs (theirs is shared too), read in visits per env (total / num_envs);
 * novelty q = 1 / sqrt(1 + n), counted before it is read (theirs);
 * bonus = scale x mean over bodies of [q - the body's best q this episode]+ (their "global" running max), so at

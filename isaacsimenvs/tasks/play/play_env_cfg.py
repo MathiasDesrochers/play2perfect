@@ -475,7 +475,9 @@ class ContactExplorerCfg:
     max_contact_points: int = 8  # Isaac Lab's max_contact_data_count_per_prim
     # True: each contact at the pair's mean contact point (Isaac Lab's track_contact_points); False: at the
     # body's pad centre (the palm centre for the palm), which skips PhysX's contact-point buffers.
-    track_points: bool = True
+    # Default False since CE1b (hormoz, 1,536 envs, from lane TI's variant-A checkpoint): points cost 36 % of the
+    # throughput, pads 17 %, for the same contacts and cells (distinct per episode 14 vs 19: pads are coarser).
+    track_points: bool = False
 
 
 # ----------------------------------------------------------------------------
