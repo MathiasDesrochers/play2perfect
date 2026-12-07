@@ -115,6 +115,7 @@ def main() -> int:
     rob = env.robot
     th = rob.find_joints("th_cmc")[0][0]
     hand_ids = rob.find_joints(list(spec.hand_joint_names), preserve_order=True)[0]
+    n_hand = len(hand_ids)
     lim = rob.data.joint_pos_limits  # (N, J, 2)
     th_hi = lim[:, th, 1]
     h_lo, h_hi = lim[:, hand_ids, 0], lim[:, hand_ids, 1]
@@ -145,7 +146,9 @@ def main() -> int:
         step = 0
         while step < args.max_steps and not bool(done_once.all()):
             o = obs["obs"] if isinstance(obs, dict) else obs
-            pol_in = o[:, :n_plain] if args.policy_obs == "plain" else o
+            # SAPG's player appends its block-id column(s) after the env's observation (rl_games player.py): keep them
+            # after the plain fields when the policy sees only those.
+            pol_in = torch.cat([o[:, :n_plain], o[:, n_full:]], dim=1) if args.policy_obs == "plain" else o
             action = player.get_action(pol_in, is_deterministic=True)
             obs, _r, dones, _i = player.env_step(wrapped, action)
             o = obs["obs"] if isinstance(obs, dict) else obs
@@ -159,7 +162,7 @@ def main() -> int:
             acc["hand_at_limit"] += (at_lim * lf).sum()
             lifted_ever |= env._lifted_object.bool() & live
             if eff_on or con_on:
-                extra = o[:, n_plain:]
+                extra = o[:, n_plain:n_full]
                 actor_bad += int((~torch.isfinite(extra)).sum())
                 actor_min = min(actor_min, float(extra.min()))
                 actor_max = max(actor_max, float(extra.max()))
@@ -176,7 +179,7 @@ def main() -> int:
                 acc["far_any"] += (far & touching.any(1)).sum()
                 if bool(held.any()):
                     held_force.append(f[held].sum(1))
-                skin = o[:, n_plain + (16 if eff_on else 0):]
+                skin = o[:, n_plain + (n_hand if eff_on else 0):n_full]
                 skin_off_level += int(((skin * 7 - (skin * 7).round()).abs() > 1e-3).sum())
                 if eff_on:
                     e = env._to_last_effort.abs()  # (N, 16), clean, / cap
