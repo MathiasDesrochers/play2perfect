@@ -28,7 +28,7 @@ P2P_ROOT=$WT; while [ "$P2P_ROOT" != / ] && ! { [ -f "$P2P_ROOT/env.sh" ] && [ -
 cd "$WT"; . ti/_run_py.sh
 : "${TI_ROBOT_URDF:?set TI_ROBOT_URDF to the URDF of the hand, decision 13}"
 export TI_ROBOT_URDF P2P_CONTAINER=${P2P_CONTAINER:-0} TI_NICE=${TI_NICE:-0} TI_CARD_GUARD_MIB=${TI_CARD_GUARD_MIB:-0}
-export TI_ROBOT_BASE=${TI_ROBOT_BASE:-}
+export TI_ROBOT_BASE=${TI_ROBOT_BASE:-} TI_HAND_CAP=${TI_HAND_CAP:-}
 VARIANT=${VARIANT:-$(basename "$TI_ROBOT_URDF" .urdf | sed 's/franka_leap_train//')}
 RUN_NAME=${RUN_NAME:-lane-ti}
 R=${R:-$P2P/runs/$RUN_NAME}; L=${L:-$P2P/logs/${RUN_NAME}_chain.log}
@@ -53,7 +53,7 @@ NEED_PA=${NEED_PA:-17500}; NEED_PLAY=${NEED_PLAY:-22000}; NEED_EVAL=${NEED_EVAL:
 PLAY_EVAL_GAP_H=${PLAY_EVAL_GAP_H:-0.5}         # T4's eval on Play checkpoints at least this far apart (+ the last)
 EVAL_N=${EVAL_N:-640}                          # eval envs (decision 8: 640 for >= 500 valid)
 STAGES=${STAGES:-"scratch10 play ft10 ft4 ft2 flip"}
-TRAIN_EXTRA=${TRAIN_EXTRA:-}                     # extra hydra overrides for every training (smoke tests only)
+TRAIN_EXTRA=${TRAIN_EXTRA:-}                     # extra hydra overrides for every training (the reset fix; smokes)
 mkdir -p "$R" "$(dirname "$L")"
 rm -f "$R/$END_MARKER"
 say() { echo "[$TAG $VARIANT] $(date '+%F %T') $*" | tee -a "$L"; }
@@ -150,11 +150,17 @@ epochs_in() {  # <run dir> [--also <dir>]...: epochs logged in all of them
   for f in "$@"; do [ "$f" = --also ] && continue; c=$(grep -c 'fps total' "$f/train.log" 2>/dev/null); n=$((n + ${c:-0})); done
   echo $n
 }
-say "chain start, commit $(git rev-parse --short HEAD), host $(hostname), hand $TI_ROBOT_URDF, base ${TI_ROBOT_BASE:-cfg default}, runs $R, end $END_MARKER, play eval gap $PLAY_EVAL_GAP_H h, play resumes $PLAY_RESUMES, play extra [$PLAY_EXTRA], container $P2P_CONTAINER, nice $TI_NICE, stages [$STAGES], PA $PA_N/$PA_B, Play $PLAY_N/$PLAY_B, budgets ${H_SCRATCH}/${H_PLAY}/${H_FT} h, room card $NEED_PLAY/$NEED_PA MiB, RAM $NEED_RAM MiB, TD reserve $RESERVE_TD_MIB MiB, card guard $TI_CARD_GUARD_MIB MiB"
+say "chain start, commit $(git rev-parse --short HEAD), host $(hostname), hand $TI_ROBOT_URDF, base ${TI_ROBOT_BASE:-cfg default}, hand cap ${TI_HAND_CAP:-spec}, train extra [$TRAIN_EXTRA], runs $R, end $END_MARKER, play eval gap $PLAY_EVAL_GAP_H h, play resumes $PLAY_RESUMES, play extra [$PLAY_EXTRA], container $P2P_CONTAINER, nice $TI_NICE, stages [$STAGES], PA $PA_N/$PA_B, Play $PLAY_N/$PLAY_B, budgets ${H_SCRATCH}/${H_PLAY}/${H_FT} h, room card $NEED_PLAY/$NEED_PA MiB, RAM $NEED_RAM MiB, TD reserve $RESERVE_TD_MIB MiB, card guard $TI_CARD_GUARD_MIB MiB"
 if [ -n "$GATE" ]; then
   say "waiting at the gate: $GATE"
   bash -c "$GATE" 2>&1 | while IFS= read -r line; do say "gate: $line"; done
   say "gate passed"
+fi
+if [ -n "${GO_ENV:-}" ]; then  # decision 18: the overview's settings, read once the gate has opened
+  [ -s "$GO_ENV" ] || { say "FAILED: no settings file $GO_ENV"; exit 1; }
+  . "$GO_ENV"; export TI_HAND_CAP=${TI_HAND_CAP:-}
+  [ -n "${TI_FALL_PENALTY:-}" ] && PLAY_EXTRA="$PLAY_EXTRA env.reward.fall_penalty=$TI_FALL_PENALTY"
+  say "settings from $GO_ENV: hand cap ${TI_HAND_CAP:-spec}, fall penalty ${TI_FALL_PENALTY:-0}; play extra [$PLAY_EXTRA], train extra [$TRAIN_EXTRA]"
 fi
 for st in $STAGES; do
   case $st in

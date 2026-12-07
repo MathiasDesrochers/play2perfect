@@ -139,6 +139,10 @@ def compute_rewards(env) -> torch.Tensor:
     )
 
     reward = lift_rew + lift_bonus_rew + ft_rew + kp_rew + kuka_pen + hand_pen + bonus
+    fall_pen = torch.zeros_like(reward)
+    if getattr(rew_cfg, "fall_penalty", 0.0):  # decision 18 (P2P-LEAP); _get_dones runs before _get_rewards
+        fall_pen = -float(rew_cfg.fall_penalty) * env._termination_reasons["fall"].float()
+        reward = reward + fall_pen
     env._reward_terms = {
         "fingertip_delta_rew": ft_rew,
         "lifting_rew": lift_rew,
@@ -147,6 +151,7 @@ def compute_rewards(env) -> torch.Tensor:
         "kuka_actions_penalty": kuka_pen,
         "hand_actions_penalty": hand_pen,
         "bonus_rew": bonus,
+        "fall_penalty": fall_pen,
         "total_reward": reward,
     }
 

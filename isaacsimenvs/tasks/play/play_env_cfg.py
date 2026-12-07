@@ -345,6 +345,10 @@ class RewardCfg:
     distance_delta_rew_scale: float = 50.0
     reach_goal_bonus: float = 1000.0
 
+    # Decision 18 (Play2Perfect-LEAP): subtracted on the step the fall termination fires (the object below 0.1 m,
+    # off the table). 0 = theirs (their port dropped fallPenalty).
+    fall_penalty: float = 0.0
+
     kuka_actions_penalty_scale: float = 0.03
     hand_actions_penalty_scale: float = 0.003
 
@@ -372,6 +376,9 @@ class ResetCfg:
 
     # Joint state noise on reset
     reset_dof_pos_random_interval_arm: float = 0.1
+    # Decision 18 (Play2Perfect-LEAP, the table-mounted base): one multiplier per arm joint (Lab order, the 7 arm
+    # joints) on reset_dof_pos_random_interval_arm; None = 1 for all (theirs).
+    reset_dof_pos_random_interval_arm_joint_scale: tuple[float, ...] | None = None
     reset_dof_pos_random_interval_fingers: float = 0.1
     reset_dof_vel_random_interval: float = 0.5
 
@@ -641,6 +648,8 @@ class PlayFrankaLeapEnvCfg(PlayEnvCfg):
     """
 
     robot: str = "franka_leap"
+    # Decision 18: the hand's drive torque cap (N m, every hand joint); None = robots.FRANKA_LEAP's 0.23.
+    hand_effort_limit: float | None = None
     # The Panda's base (robots.FRANKA_LEAP_BASES): "table" (on the table top facing it, decision 17, the
     # default from 12-07) or "old" (the pilots' base, 12-04 to 12-07).
     robot_base: str = "table"

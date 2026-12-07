@@ -216,6 +216,11 @@ def _randomize_robot_dof_state(env, env_ids: torch.Tensor) -> None:
 
     reset_scale = torch.zeros_like(default_pos)
     reset_scale[:, env._arm_joint_ids] = cfg.reset_dof_pos_random_interval_arm
+    if cfg.reset_dof_pos_random_interval_arm_joint_scale is not None:  # decision 18 (P2P-LEAP): per arm joint
+        js = torch.as_tensor(cfg.reset_dof_pos_random_interval_arm_joint_scale, device=default_pos.device,
+                             dtype=default_pos.dtype)
+        assert js.numel() == len(env._arm_joint_ids), js
+        reset_scale[:, env._arm_joint_ids] *= js
     reset_scale[:, env._hand_joint_ids] = cfg.reset_dof_pos_random_interval_fingers
 
     sampled_pos = lower + (upper - lower) * torch.rand_like(default_pos)

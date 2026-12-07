@@ -13,8 +13,10 @@ _isaac.PLAY_TASK = "Isaacsimenvs-PlayFrankaLeap-Direct-v0"
 _isaac.PA_TASK = "Isaacsimenvs-PreciseAssemblyFrankaLeap-Direct-v0"
 ROBOT_URDF = os.environ.get("TI_ROBOT_URDF", "")
 ROBOT_BASE = os.environ.get("TI_ROBOT_BASE", "")  # decision 17: table | old (unset: the task config's, table)
+HAND_CAP = os.environ.get("TI_HAND_CAP", "")  # decision 18: the hand's torque cap (unset: the spec's 0.23)
 _extra = {**({"env.assets.robot_urdf": ROBOT_URDF} if ROBOT_URDF else {}),
-          **({"env.robot_base": ROBOT_BASE} if ROBOT_BASE else {})}
+          **({"env.robot_base": ROBOT_BASE} if ROBOT_BASE else {}),
+          **({"env.hand_effort_limit": float(HAND_CAP)} if HAND_CAP else {})}
 if _extra:
     _load_cfg = _isaac.load_cfg
 
@@ -22,4 +24,4 @@ if _extra:
         return _load_cfg(task, num_envs, {**overrides, **_extra}, *args, **kwargs)
 
     _isaac.load_cfg = _load_cfg_with_urdf
-print(f"TI_ROBOT_URDF {ROBOT_URDF or '(the task config default)'} TI_ROBOT_BASE {ROBOT_BASE or '(the task config default)'}", flush=True)
+print(f"TI_ROBOT_URDF {ROBOT_URDF or '(the task config default)'} TI_ROBOT_BASE {ROBOT_BASE or '(the task config default)'} TI_HAND_CAP {HAND_CAP or '(the spec)'}", flush=True)

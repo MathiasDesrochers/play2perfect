@@ -37,6 +37,12 @@ class PlayEnv(DirectRLEnv):
     ) -> None:
         # robot_base (the Franka + LEAP's cfgs, decision 17): which base; other robots: their one base.
         self.robot_spec = get_robot_spec(cfg.robot, getattr(cfg, "robot_base", None))
+        if getattr(cfg, "hand_effort_limit", None) is not None:  # decision 18 (P2P-LEAP): the hand's cap
+            import dataclasses
+
+            cap = float(cfg.hand_effort_limit)
+            self.robot_spec = dataclasses.replace(
+                self.robot_spec, hand_effort_limit={j: cap for j in self.robot_spec.hand_joint_names})
         # Override action/obs/state space from the robot and the configured field lists before
         # DirectRLEnv / rl_games observes the configclass.
         n = self.robot_spec.num_joints
