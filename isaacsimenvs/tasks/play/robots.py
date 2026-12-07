@@ -56,8 +56,9 @@ class RobotSpec:
     arm_effort_limit: dict[str, float] | None = None
     arm_velocity_limit: dict[str, float] | None = None
     arm_armature: dict[str, float] | None = None
-    #: The robot's root in each env (world frame, before the env origin).
+    #: The robot's root in each env (world frame, before the env origin), and its orientation (wxyz).
     base_pos: tuple[float, float, float] = (0.0, 0.8, 0.0)
+    base_rot: tuple[float, float, float, float] = (1.0, 0.0, 0.0, 0.0)
     #: False: fingertip bodies in Isaac Lab's order of fingertip_body_regex's matches (the Kuka's and
     #: the Flexiv's released behaviour). True: in fingertip_link_names order.
     fingertip_order_by_name: bool = False
@@ -497,29 +498,59 @@ FRANKA_LEAP = RobotSpec(
     hand_effort_limit={j: _LEAP_EFFORT_CAP for j in _LEAP_JOINTS},
     hand_velocity_limit=_LEAP_VELOCITY_LIMIT,
     hand_friction=_LEAP_FRICTION,
-    # Palm facing the table, the palm centre on the KUKA's at their default pose, fingers the way
-    # the Sharpa's point (scripts/franka_leap/default_pose.py, by IK).
+    # The table-mounted base (decision 17, the default from 12-07; FRANKA_LEAP_BASES["old"] keeps the
+    # pilots' base). Palm facing the table, the palm centre on the KUKA's at their default pose, fingers
+    # the way the Sharpa's point, joint margin 0.660 rad (lane I step 11, scripts/franka_leap/table_base.py
+    # --report-base 0.55 -90, by IK; P2P robot spec section 6).
     arm_default_joint_pos={
-        "panda_joint1": -0.9077, "panda_joint2": -0.9044, "panda_joint3": -0.4547,
-        "panda_joint4": -2.4091, "panda_joint5": -0.3525, "panda_joint6": 1.5582,
-        "panda_joint7": -0.114,
+        "panda_joint1": 1.4779, "panda_joint2": 1.1025, "panda_joint3": -1.4798,
+        "panda_joint4": -2.4115, "panda_joint5": 1.3064, "panda_joint6": 1.9718,
+        "panda_joint7": -1.3369,
     },
-    # Moved from the KUKA's (0, 0.8, 0), the table and goals untouched (scripts/franka_leap/
-    # default_pose.py): the lowest base from which every point of Play's goal volume, the object
-    # starts and PreciseAssembly's holes is reached (starts and holes with the palm within 45 deg of
-    # down, goals with the palm not facing up: the overview's rule, 12-04) with the arm's centre line
-    # >= 8 cm from the table. From (0, 0.8, 0): 86 of 180 points by that rule.
-    base_pos=(0.0, 0.4, 0.2),
+    # On the table top, facing the table's centre (yaw -90 deg), as both real Frankas are mounted
+    # (decision 10 amended 12-06, his word; lane I step 11: 180/180 points by decision 10's reach rule,
+    # the arm's centre line >= 19.4 cm from the table; P2P robot spec section 5).
+    base_pos=(0.0, 0.55, 0.53),
+    base_rot=(0.70711, 0.0, 0.0, -0.70711),
     self_collision_filter=_franka_leap_self_collision_filter(),
 )
+
+#: The Franka + LEAP's bases, chosen by the task cfg's robot_base (decision 17): "table" (the default from
+#: 12-07, the long runs) and "old" (the pilots' from 12-04 to 12-07: in front of the table, 0.2 m up,
+#: world-aligned; lane I, scripts/franka_leap/default_pose.py: the lowest base reaching all 180 points of
+#: decision 10's rule with the arm's centre line >= 8 cm from the table; from the KUKA's (0, 0.8, 0): 86).
+FRANKA_LEAP_BASES: dict[str, dict] = {
+    "table": dict(
+        base_pos=FRANKA_LEAP.base_pos, base_rot=FRANKA_LEAP.base_rot,
+        arm_default_joint_pos=dict(FRANKA_LEAP.arm_default_joint_pos),
+    ),
+    "old": dict(
+        base_pos=(0.0, 0.4, 0.2), base_rot=(1.0, 0.0, 0.0, 0.0),
+        arm_default_joint_pos={
+            "panda_joint1": -0.9077, "panda_joint2": -0.9044, "panda_joint3": -0.4547,
+            "panda_joint4": -2.4091, "panda_joint5": -0.3525, "panda_joint6": 1.5582,
+            "panda_joint7": -0.114,
+        },
+    ),
+}
 
 ROBOT_SPECS: dict[str, RobotSpec] = {
     spec.name: spec for spec in (KUKA_SHARPA, FLEXIV_WUJI_RIGHT_HUMAN_LIKE, FRANKA_LEAP)
 }
+#: robot name -> {base name: the RobotSpec fields it sets}.
+ROBOT_BASES: dict[str, dict[str, dict]] = {FRANKA_LEAP.name: FRANKA_LEAP_BASES}
 
 
-def get_robot_spec(name: str) -> RobotSpec:
+def get_robot_spec(name: str, base: str | None = None) -> RobotSpec:
+    """The robot's spec. base (a ROBOT_BASES key: franka_leap's "table" or "old") swaps in that base's
+    position, orientation and default arm pose; None: the spec as registered."""
     try:
-        return ROBOT_SPECS[name]
+        spec = ROBOT_SPECS[name]
     except KeyError:
         raise ValueError(f"unknown robot {name!r}; one of {sorted(ROBOT_SPECS)}") from None
+    if base is None:
+        return spec
+    bases = ROBOT_BASES.get(name, {})
+    if base not in bases:
+        raise ValueError(f"robot {name!r} has no base {base!r}; one of {sorted(bases)}")
+    return dataclasses.replace(spec, **bases[base])

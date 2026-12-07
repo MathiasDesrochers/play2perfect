@@ -89,7 +89,7 @@ def build_robot_articulation_usd_cfg(
         spawn=UsdFileCfg(usd_path=usd_path),
         init_state=ArticulationCfg.InitialStateCfg(
             pos=tuple(spec.base_pos),
-            rot=(1.0, 0.0, 0.0, 0.0),
+            rot=tuple(spec.base_rot),
             joint_pos={
                 **spec.arm_default_joint_pos,
                 **{name: 0.0 for name in spec.hand_joint_names},

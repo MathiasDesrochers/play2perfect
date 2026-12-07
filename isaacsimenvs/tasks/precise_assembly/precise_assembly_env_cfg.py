@@ -139,10 +139,13 @@ class PreciseAssemblyFrankaLeapEnvCfg(PreciseAssemblyEnvCfg):
     """Precise assembly on the Franka Emika Panda + LEAP right hand
     (``Isaacsimenvs-PreciseAssemblyFrankaLeap-Direct-v0``, Play2Perfect-LEAP), finetuned from the
     ``Isaacsimenvs-PlayFrankaLeap-Direct-v0`` play policy. Same table and holes as the Kuka's;
-    the robot base moved (robots.FRANKA_LEAP.base_pos).
+    the robot base at robots.FRANKA_LEAP_BASES[robot_base].
     """
 
     robot: str = "franka_leap"
+    # The Panda's base (robots.FRANKA_LEAP_BASES): "table" (on the table top facing it, decision 17, the
+    # default from 12-07) or "old" (the pilots' base, 12-04 to 12-07).
+    robot_base: str = "table"
     robot_self_collision: bool = True
     action_space: int = 23  # 7-DOF Panda + 16-DOF LEAP
     assets: PreciseAssemblyAssetsCfg = PreciseAssemblyAssetsCfg(

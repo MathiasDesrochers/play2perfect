@@ -55,7 +55,7 @@ from isaacsimenvs.tasks.play.utils import scene_utils as su
 plan = np.load(args.plan)
 N = len(plan["block_start_poses"])
 cfg = _load_env_cfg(args.task)
-spec = get_robot_spec(cfg.robot)
+spec = get_robot_spec(cfg.robot, "old")  # lane I planned its close-lift from the old base (decision 17 kept it)
 cfg.sim.device = "cuda:0"
 sim = SimulationContext(cfg.sim)
 dt = sim.get_physics_dt()

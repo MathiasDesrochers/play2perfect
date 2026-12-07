@@ -35,7 +35,8 @@ class PlayEnv(DirectRLEnv):
     def __init__(
         self, cfg: PlayEnvCfg, render_mode: str | None = None, **kwargs
     ) -> None:
-        self.robot_spec = get_robot_spec(cfg.robot)
+        # robot_base (the Franka + LEAP's cfgs, decision 17): which base; other robots: their one base.
+        self.robot_spec = get_robot_spec(cfg.robot, getattr(cfg, "robot_base", None))
         # Override action/obs/state space from the robot and the configured field lists before
         # DirectRLEnv / rl_games observes the configclass.
         n = self.robot_spec.num_joints

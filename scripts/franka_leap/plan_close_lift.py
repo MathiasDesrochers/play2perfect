@@ -40,7 +40,7 @@ import sys
 sys.path.insert(0, str(ROOT / "isaacsimenvs/tasks/play"))
 import robots  # noqa: E402  (stdlib only)
 
-SPEC = robots.FRANKA_LEAP
+SPEC = robots.get_robot_spec("franka_leap", "old")  # lane I planned from the old base, world-aligned (decision 17 kept it)
 BASE = np.array(SPEC.base_pos)
 BLOCK = np.array([0.160, 0.050, 0.040])  # long, wide, tall
 BLOCK_MASS = 0.128

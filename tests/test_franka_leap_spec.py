@@ -173,3 +173,33 @@ def test_spec_rejects_bad_fingertips():
         dataclasses.replace(FL, fingertip_offset=((0, 0, 0),) * 3)
     with pytest.raises(ValueError):
         dataclasses.replace(FL, fingertip_link_names=("fingertip",) * 4)
+
+
+def test_franka_leap_bases():
+    """Decision 17: the table-mounted base is the default (P2P robot spec sections 5-6); the old base (the
+    pilots') stays selectable through the task cfgs' robot_base."""
+    import math
+
+    assert FL.base_pos == (0.0, 0.55, 0.53)
+    w, x, y, z = FL.base_rot
+    assert (x, y) == (0.0, 0.0) and abs(math.degrees(2 * math.atan2(z, w)) + 90.0) < 1e-3
+    assert abs(w * w + z * z - 1.0) < 1e-4
+    assert [FL.arm_default_joint_pos[f"panda_joint{i}"] for i in range(1, 8)] == [
+        1.4779, 1.1025, -1.4798, -2.4115, 1.3064, 1.9718, -1.3369]
+    assert robots.get_robot_spec("franka_leap") is FL
+    assert robots.get_robot_spec("franka_leap", "table") == FL
+    old = robots.get_robot_spec("franka_leap", "old")
+    assert old.base_pos == (0.0, 0.4, 0.2) and old.base_rot == (1.0, 0.0, 0.0, 0.0)
+    assert [old.arm_default_joint_pos[f"panda_joint{i}"] for i in range(1, 8)] == [
+        -0.9077, -0.9044, -0.4547, -2.4091, -0.3525, 1.5582, -0.114]
+    assert old.self_collision_filter == FL.self_collision_filter and old.hand_stiffness == FL.hand_stiffness
+    assert robots.KUKA_SHARPA.base_rot == (1.0, 0.0, 0.0, 0.0)
+    with pytest.raises(ValueError):
+        robots.get_robot_spec("franka_leap", "floor")
+    with pytest.raises(ValueError):
+        robots.get_robot_spec("kuka_sharpa", "table")
+    root = ET.parse(URDF).getroot()
+    for j in root.findall("joint"):
+        if j.get("name") in old.arm_default_joint_pos:
+            lim = j.find("limit")
+            assert float(lim.get("lower")) < old.arm_default_joint_pos[j.get("name")] < float(lim.get("upper"))

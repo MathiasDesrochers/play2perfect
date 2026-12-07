@@ -37,6 +37,8 @@ p.add_argument("--extra-filter", default="",
 p.add_argument("--robot-urdf", default="",
                help="cfg.assets.robot_urdf for this check (e.g. assets/urdf/franka_leap/franka_leap_trainB.urdf); "
                     "default: the task config's")
+p.add_argument("--robot-base", default="",
+               help="cfg.robot_base (the Franka + LEAP's base, decision 17): table | old; default: the task config's")
 AppLauncher.add_app_launcher_args(p)
 args = p.parse_args()
 args.headless = True
@@ -55,10 +57,13 @@ cfg = _load_env_cfg(args.task)
 if args.robot_urdf:
     cfg.assets.robot_urdf = args.robot_urdf
 report["robot_urdf"] = cfg.assets.robot_urdf
+if args.robot_base:
+    cfg.robot_base = args.robot_base
+report["robot_base"] = getattr(cfg, "robot_base", None)
 spec_name = cfg.robot
 from isaacsimenvs.tasks.play.robots import get_robot_spec
 
-spec = get_robot_spec(spec_name)
+spec = get_robot_spec(spec_name, getattr(cfg, "robot_base", None))
 if args.extra_filter:
     import dataclasses
 
@@ -137,6 +142,48 @@ report["sim_default_material"] = {"friction_combine_mode": getattr(pm, "friction
 mats = view.get_material_properties()
 report["robot_material_static_dynamic_restitution_unique"] = torch.unique(mats[0], dim=0).tolist()
 
+# --- TL0 (decision 17): the robot against the table at reset, before the table moves away. The robot held at its
+# default pose for 0.5 s with the table where the reset put it; PhysX overlap queries of the table's box, grown by
+# a margin m on every side, list the robot's shapes inside it (m = 0.002 is PhysX's contact offset here: no robot
+# shape within it means no contact); the largest m with none bounds the robot-table clearance from below.
+import carb
+from omni.physx import get_physx_scene_query_interface
+
+default0 = robot.data.default_joint_pos.clone()
+robot.write_joint_state_to_sim(default0, torch.zeros_like(default0))
+robot.set_joint_position_target(default0)
+for _ in range(60):
+    env.scene.write_data_to_sim()
+    env.sim.step(render=False)
+    env.scene.update(env.physics_dt)
+tpos = env.table.data.root_pos_w[0].tolist()
+tq = env.table.data.root_quat_w[0].tolist()  # wxyz
+TABLE_HALF = (0.2375, 0.2, 0.15)  # assets/urdf/table_narrow.urdf's box 0.475 x 0.4 x 0.3, centred on the root
+robot_prefix = "/World/envs/env_0/Robot"
+def _robot_hits(margin, dz=0.0):
+    hits = set()
+    def _rep(hit):
+        path = str(hit.rigid_body)
+        if path.startswith(robot_prefix):
+            hits.add(path[len(robot_prefix):] or "/")
+        return True
+    get_physx_scene_query_interface().overlap_box(
+        carb.Float3(*(h + margin for h in TABLE_HALF)), carb.Float3(tpos[0], tpos[1], tpos[2] + dz),
+        carb.Float4(tq[1], tq[2], tq[3], tq[0]), _rep, False)
+    return sorted(hits)
+margins = (0.002, 0.01, 0.02, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4)
+table_check = {"table_root_world": [tpos[i] - origins_i for i, origins_i in enumerate(env.scene.env_origins[0].tolist())],
+               "table_quat_wxyz": tq, "table_half_extents_m": TABLE_HALF,
+               "robot_shapes_in_table_box_plus_margin": {str(m): _robot_hits(m) for m in margins},
+               # the table's DR (table_reset_z_range 0.01 m): the box raised to its highest reset
+               "robot_shapes_in_table_box_raised_1cm_plus_0.002": _robot_hits(0.002, dz=0.01),
+               "joint_pos_minus_default_max_abs_rad": float((robot.data.joint_pos[0] - default0[0]).abs().max())}
+free = [m for m in margins if not table_check["robot_shapes_in_table_box_plus_margin"][str(m)]]
+table_check["contact_at_reset"] = bool(table_check["robot_shapes_in_table_box_plus_margin"]["0.002"]) or bool(
+    table_check["robot_shapes_in_table_box_raised_1cm_plus_0.002"])
+table_check["clearance_at_least_m"] = max((m for m in free if all(x in free for x in margins if x <= m)), default=0.0)
+report["TL0_table_at_reset"] = table_check
+
 # --- Move the table and the object out of the way.
 origins = env.scene.env_origins
 far = torch.zeros(N, 7, device=dev)
@@ -178,6 +225,8 @@ report["default_pose"] = {
     "joint_pos_reached": dict(zip(lab_joints, robot.data.joint_pos[0].tolist())),
     "palm_body_pose_world": palm.tolist(), "palm_center_world": pc.tolist(), "pads_world": pads,
     "robot_root_world": (robot.data.root_state_w[0, 0:3] - origins[0]).tolist(),
+    "robot_root_quat_wxyz": robot.data.root_state_w[0, 3:7].tolist(),
+    "arm_default_spec": dict(spec.arm_default_joint_pos),
 }
 
 # --- Sweep: env e moves canonical joint e to its lower limit, then its upper, then back.
@@ -237,6 +286,10 @@ print("CHECK self collision", report["robot_self_collision"], "joint friction (L
 print("CHECK hand max force setting", report["I4_hand_max_force_setting"], flush=True)
 print("CHECK combine modes", modes, report["sim_default_material"], flush=True)
 print("CHECK default palm centre", [round(x, 4) for x in pc.tolist()], flush=True)
+print("CHECK base", report["robot_base"], [round(x, 4) for x in report["default_pose"]["robot_root_world"]],
+      [round(x, 5) for x in report["default_pose"]["robot_root_quat_wxyz"]], flush=True)
+print("CHECK table at reset: contact", report["TL0_table_at_reset"]["contact_at_reset"], "clearance >=",
+      report["TL0_table_at_reset"]["clearance_at_least_m"], flush=True)
 print("CHECK I3 max |err| rad", report["I3_max_abs_error_rad"], flush=True)
 for j in canon:
     r = results[j]

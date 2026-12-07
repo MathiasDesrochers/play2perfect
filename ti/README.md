@@ -29,3 +29,23 @@ guard is inline here), and on lane T's evals in `p2p_tools/tasks/` (run unchange
   `env.assets.robot_urdf`, `eval_ckpts.sh` as `--env-override`, the `_fl` evals through `_fl.py`.
 - On hormoz (variant B): `P2P_CONTAINER=1` (lane R's Isaac container), `TI_NICE=10`, and `NEED_PLAY` / `NEED_PA` /
   `NEED_RAM` so that decision 7's room (8 GB of the card, 12 GB of RAM) stays free at our peak with lane TD counted.
+
+## The long runs (decision 17, 12-07)
+- **The base:** the Franka + LEAP task configs have `robot_base: table | old` (`robots.FRANKA_LEAP_BASES`): `table`
+  (the default from 12-07: (0, 0.55, 0.53) m, yaw −90°, default arm pose [1.4779, 1.1025, −1.4798, −2.4115, 1.3064,
+  1.9718, −1.3369], P2P robot spec §5-§6) or `old` (the pilots': (0, 0.4, 0.2) m, world-aligned, [−0.9077, …]).
+  `TI_ROBOT_BASE` carries it to every training (`env.robot_base`) and eval of a chain, as `TI_ROBOT_URDF` the hand.
+  **The pilots' checkpoints were trained on the old base:** evaluate or record them with `TI_ROBOT_BASE=old`.
+  Lane I's close-lift scripts (`plan_close_lift.py`, `isaac_close_lift.py`) stay on the old base they were planned on.
+- `chain_long.sh`: `chain.sh` with the long settings (hand `LONG_HAND=A|B`, table base, play 120 h → ft10, ft4, ft2,
+  flip 6 h each → scratch10 6 h, 6,144 / 1,024, Play's evals ≥ 4 h apart, `PLAY_RESUMES=2`), runs `runs/lane-ti-L/`,
+  log `logs/lane-ti-L_chain.log`, `CHAIN_TI_L_DONE` at its end. `GATE` is run before the first stage;
+  `PLAY_EXTRA` adds hydra overrides to the Play training only (lane CE's bonus, if the overview merges it).
+- `gate_pilot.sh <pilot_log> <pilot_tag> <go_regex> <pilot_worktree> <stop 0|1> [<pilot_runs>]`: blocks until the
+  pilot chain (the `bash ti/chain.sh` whose cwd is that worktree) logs its go line (or is gone 3 checks in a row);
+  `stop=1` then stops that pilot's session (its next stage dropped, a begun stage folder moved to `*_DROPPED_dec17`).
+  hawaii: A's pilot, go on ` flip (DONE|FAILED)`, stop 1 (its scratch10 rerun dropped); hermes: B's pilot, go on
+  ` CHAIN_TI_DONE`, stop 0.
+- `list_ckpts.py --also <dir>`: a resumed Play's parts (`play.part1`, …) join its checkpoint list.
+- `scripts/franka_leap/isaac_robot_check.py --robot-base table|old` also reads the base back and lists the robot's
+  shapes inside the table's box grown by a margin at reset (PhysX overlap queries; TL0's "no robot–table contact").

@@ -16,14 +16,23 @@
 # franka_leap_trainB.urdf on hormoz); every training and eval of the chain uses it. On hormoz: P2P_CONTAINER=1 (lane R's
 # Isaac container), TI_NICE=10, and NEED_* / NEED_RAM set so decision 7's room (8 GB of card, 12 GB of RAM) stays free
 # at our peak with lane TD's job counted.
+# Decision 17 (the long runs, ti/chain_long.sh sets these): TI_ROBOT_BASE (the Panda's base, every training and eval),
+# RUN_NAME / END_MARKER / TAG (runs, log, end marker, log prefix), GATE (a command run before the first stage that
+# blocks until the machine is ours: ti/gate_pilot.sh), PLAY_EXTRA (hydra overrides for the Play training only),
+# PLAY_RESUMES (a Play ended early by a crash resumes from its last checkpoint for the rest of its budget, up to
+# that many times, into play.part1, ...; their checkpoints join Play's evals).
 set -u
 WT=$(cd "$(dirname "$0")/.." && pwd)
 . "$(cd "$WT/../../.." && pwd)/env.sh"   # the machine's p2p-leap/env.sh (hawaii data2, hormoz data)
 cd "$WT"; . ti/_run_py.sh
 : "${TI_ROBOT_URDF:?set TI_ROBOT_URDF to the URDF of the hand, decision 13}"
 export TI_ROBOT_URDF P2P_CONTAINER=${P2P_CONTAINER:-0} TI_NICE=${TI_NICE:-0} TI_CARD_GUARD_MIB=${TI_CARD_GUARD_MIB:-0}
+export TI_ROBOT_BASE=${TI_ROBOT_BASE:-}
 VARIANT=${VARIANT:-$(basename "$TI_ROBOT_URDF" .urdf | sed 's/franka_leap_train//')}
-R=${R:-$P2P/runs/lane-ti}; L=${L:-$P2P/logs/lane-ti_chain.log}
+RUN_NAME=${RUN_NAME:-lane-ti}
+R=${R:-$P2P/runs/$RUN_NAME}; L=${L:-$P2P/logs/${RUN_NAME}_chain.log}
+END_MARKER=${END_MARKER:-CHAIN_TI_DONE}; TAG=${TAG:-lane-ti}; GATE=${GATE:-}
+PLAY_EXTRA=${PLAY_EXTRA:-}; PLAY_RESUMES=${PLAY_RESUMES:-0}
 NEED_RAM=${NEED_RAM:-0}                         # MiB of host MemAvailable needed to start a job
 # hormoz (decision 7, TD counted at its peak): while lane TD's chain runs, keep RESERVE_TD_MIB of the card for its job
 # (its peak), whether or not its GPU job is up at that moment, so variant B never takes room TD will need.
@@ -45,8 +54,8 @@ EVAL_N=${EVAL_N:-640}                          # eval envs (decision 8: 640 for 
 STAGES=${STAGES:-"scratch10 play ft10 ft4 ft2 flip"}
 TRAIN_EXTRA=${TRAIN_EXTRA:-}                     # extra hydra overrides for every training (smoke tests only)
 mkdir -p "$R" "$(dirname "$L")"
-rm -f "$R/CHAIN_TI_DONE"
-say() { echo "[lane-ti $VARIANT] $(date '+%F %T') $*" | tee -a "$L"; }
+rm -f "$R/$END_MARKER"
+say() { echo "[$TAG $VARIANT] $(date '+%F %T') $*" | tee -a "$L"; }
 wait_card() {  # <MiB free needed on the card>; also NEED_RAM MiB of host MemAvailable
   local need=$1 n=0 free avail
   while :; do
@@ -100,14 +109,29 @@ play_stage() {
   local out=$R/play ck
   wait_card "$NEED_PLAY"
   say "play start: block set, $PLAY_N envs / SAPG block $PLAY_B, $H_PLAY h, from scratch"
-  train "$NEED_PLAY" "$out" play $PLAY_N $PLAY_B "$H_PLAY" none $TRAIN_EXTRA
-  ck=$(final_ckpt "$out")
-  say "play trained: $(grep '^rc ' "$out/meta.txt" | tail -1); $(grep -c 'fps total' "$out/train.log") epochs logged; final checkpoint ${ck:-none}"
+  train "$NEED_PLAY" "$out" play $PLAY_N $PLAY_B "$H_PLAY" none $TRAIN_EXTRA $PLAY_EXTRA
+  local part=$out k=1 rc t0 left also=""
+  t0=$(sed -n 's/.* start \([0-9]*\) .*/\1/p' "$out/meta.txt" | head -1)
+  while [ "$k" -le "$PLAY_RESUMES" ]; do  # a crash: resume from the last checkpoint for the rest of the budget
+    rc=$(sed -n 's/^rc \([0-9]*\) .*/\1/p' "$part/meta.txt" | tail -1)
+    case $rc in 0|124) break ;; esac  # 124: its budget's SIGINT; 0: max_epochs
+    left=$(awk -v h="$H_PLAY" -v t0="$t0" -v now="$(date +%s)" 'BEGIN{printf "%.3f", h - (now - t0) / 3600}')
+    ck=$(final_ckpt "$part")
+    if [ -z "$ck" ] || awk -v l="$left" 'BEGIN{exit !(l < 0.5)}'; then break; fi
+    say "play ended early (rc ${rc:-none}) with $left h of its budget left: resuming from $ck into $out.part$k"
+    part=$out.part$k; also="$also --also $part"
+    wait_card "$NEED_PLAY"
+    bash ti/train.sh "$part" play $PLAY_N $PLAY_B "$left" "$ck" $TRAIN_EXTRA $PLAY_EXTRA > "$part.train.out" 2>&1
+    say "play.part$k trained: $(grep '^rc ' "$part/meta.txt" | tail -1)"
+    k=$((k + 1))
+  done
+  ck=$(run_py ti/list_ckpts.py "$out" $also 2>/dev/null | tail -1 | cut -d' ' -f1)
+  say "play trained: $(grep '^rc ' "$out/meta.txt" | tail -1); $(epochs_in "$out" $also) epochs logged; final checkpoint ${ck:-none}"
   [ -z "$ck" ] && { say "play FAILED: no checkpoint"; return 1; }
   echo "$ck" > "$out/FINAL_CKPT.txt"
   wait_card "$NEED_EVAL"
-  run_py ti/list_ckpts.py "$out" > "$out/ckpts.txt"
-  run_py ti/list_ckpts.py "$out" --min-gap-h "$PLAY_EVAL_GAP_H" > "$out/ckpts_eval.txt"
+  run_py ti/list_ckpts.py "$out" $also > "$out/ckpts.txt"
+  run_py ti/list_ckpts.py "$out" $also --min-gap-h "$PLAY_EVAL_GAP_H" > "$out/ckpts_eval.txt"
   for try in 1 2; do  # resumable: a second pass picks up where a crash left it
     run_py -u ti/eval_play_multi.py --ckpts "$out/ckpts_eval.txt" --set blocks --num-envs $EVAL_N --seed 42 \
       --out-jsonl "$out/play_ckpt_evals_seed42.jsonl" >> "$out/eval_play_multi.log" 2>&1 < /dev/null
@@ -120,7 +144,17 @@ play_stage() {
   say "play DONE"
 }
 start_of() { cat "$R/$1/FINAL_CKPT.txt" 2>/dev/null; }
-say "chain start, commit $(git rev-parse --short HEAD), host $(hostname), hand $TI_ROBOT_URDF, container $P2P_CONTAINER, nice $TI_NICE, stages [$STAGES], PA $PA_N/$PA_B, Play $PLAY_N/$PLAY_B, budgets ${H_SCRATCH}/${H_PLAY}/${H_FT} h, room card $NEED_PLAY/$NEED_PA MiB, RAM $NEED_RAM MiB, TD reserve $RESERVE_TD_MIB MiB, card guard $TI_CARD_GUARD_MIB MiB"
+epochs_in() {  # <run dir> [--also <dir>]...: epochs logged in all of them
+  local f c n=0
+  for f in "$@"; do [ "$f" = --also ] && continue; c=$(grep -c 'fps total' "$f/train.log" 2>/dev/null); n=$((n + ${c:-0})); done
+  echo $n
+}
+say "chain start, commit $(git rev-parse --short HEAD), host $(hostname), hand $TI_ROBOT_URDF, base ${TI_ROBOT_BASE:-cfg default}, runs $R, end $END_MARKER, play eval gap $PLAY_EVAL_GAP_H h, play resumes $PLAY_RESUMES, play extra [$PLAY_EXTRA], container $P2P_CONTAINER, nice $TI_NICE, stages [$STAGES], PA $PA_N/$PA_B, Play $PLAY_N/$PLAY_B, budgets ${H_SCRATCH}/${H_PLAY}/${H_FT} h, room card $NEED_PLAY/$NEED_PA MiB, RAM $NEED_RAM MiB, TD reserve $RESERVE_TD_MIB MiB, card guard $TI_CARD_GUARD_MIB MiB"
+if [ -n "$GATE" ]; then
+  say "waiting at the gate: $GATE"
+  bash -c "$GATE" 2>&1 | while IFS= read -r line; do say "gate: $line"; done
+  say "gate passed"
+fi
 for st in $STAGES; do
   case $st in
     scratch10) pa_stage scratch10 bigpeg.tol10mm "$H_SCRATCH" none ;;
@@ -132,5 +166,5 @@ for st in $STAGES; do
     *)         say "unknown stage $st" ;;
   esac
 done
-touch "$R/CHAIN_TI_DONE"
-say "CHAIN_TI_DONE"
+touch "$R/$END_MARKER"
+say "$END_MARKER"

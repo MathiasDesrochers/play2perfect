@@ -8,7 +8,8 @@ are nn/last_*_ep_<E>_*.pth (every 5 k^2 epochs, save_frequency=5) and the final 
 meta.txt (scene build included). Env-steps = (epoch - first logged epoch + 1) x num_envs x horizon (16), the
 first epoch read from train.log (a fine-tune's counter carries on from the checkpoint it loads).
 --min-gap-h thins the list: a checkpoint is kept only if it is at least that many hours after the last kept one;
-the final checkpoint is always kept.
+the final checkpoint is always kept. --also <dir> (repeatable): a resumed run's later parts (chain.sh's
+play.part1, ...): their checkpoints join the list, and the final one is the last part's.
 """
 import argparse
 import re
@@ -19,6 +20,9 @@ ap = argparse.ArgumentParser()
 ap.add_argument("run")
 ap.add_argument("--min-gap-h", type=float, default=0.0)
 ap.add_argument("--horizon", type=int, default=16)
+ap.add_argument("--also", action="append", default=[],
+                help="a later part of the same run (resumed from its last checkpoint after a crash): its checkpoints "
+                "are listed too, hours and env-steps counted from the main run's launch and first epoch")
 a = ap.parse_args()
 run = Path(a.run)
 meta = (run / "meta.txt").read_text()
@@ -34,10 +38,12 @@ if log.exists():
                 first_epoch = int(m.group(1).replace(",", ""))
                 break
 rows = []
-for p in run.glob("run/*/nn/last_*_ep_*.pth"):
-    ep = int(re.search(r"_ep_(\d+)_", p.name).group(1))
-    rows.append((p.stat().st_mtime, ep, p))
-final = sorted(run.glob("run/*/last/model.pth"))
+parts = [run] + [Path(d) for d in a.also]
+for part in parts:
+    for p in part.glob("run/*/nn/last_*_ep_*.pth"):
+        ep = int(re.search(r"_ep_(\d+)_", p.name).group(1))
+        rows.append((p.stat().st_mtime, ep, p))
+final = sorted(parts[-1].glob("run/*/last/model.pth"))  # the last part's final checkpoint
 if final:
     p = final[0]
     ep = None

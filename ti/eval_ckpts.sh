@@ -6,6 +6,7 @@
 # One line per checkpoint in <out>/ckpt_evals_seed<seed>.jsonl: epoch, hours since launch, env-steps of this run, wall s,
 # the card's peak MiB, their RESULT_JSON (success_rate over the valid first episodes, n_valid, ...). Resumable.
 # $TI_ROBOT_URDF (decision 13): the hand's URDF the run trained with, passed to the eval's env (unset: the task's, A).
+# $TI_ROBOT_BASE (decision 17): the Panda's base the run trained with (unset: the task's, table).
 set -u
 OUT=$1; PROB=$2; N=$3; SEED=$4; LIST=${5:-}
 WT=$(cd "$(dirname "$0")/.." && pwd); . "$WT/ti/_run_py.sh"
@@ -19,7 +20,8 @@ while read -r ck ep hrs steps; do
   t0=$(date +%s)
   ( while sleep 2; do nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits; done > "$D/$tag.gpu.txt" ) & MON=$!
   run_py -u ti/eval_batch.py --worker --task "$TASK" --problem "$PROB" --checkpoint-path "$ck" --num-envs "$N" --seed "$SEED" \
-    ${TI_ROBOT_URDF:+--env-override env.assets.robot_urdf=$TI_ROBOT_URDF} > "$D/$tag.seed$SEED.log" 2>&1 < /dev/null
+    ${TI_ROBOT_URDF:+--env-override env.assets.robot_urdf=$TI_ROBOT_URDF} \
+    ${TI_ROBOT_BASE:+--env-override env.robot_base=$TI_ROBOT_BASE} > "$D/$tag.seed$SEED.log" 2>&1 < /dev/null
   kill $MON 2>/dev/null
   line=$(grep '^RESULT_JSON ' "$D/$tag.seed$SEED.log" | tail -1 | sed 's/^RESULT_JSON //')
   peak=$(sort -n "$D/$tag.gpu.txt" | tail -1)

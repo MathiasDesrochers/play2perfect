@@ -1,5 +1,6 @@
 """Lane TI: point lane T's helper (p2p_tools/tasks/_isaac.py) at the Franka + LEAP tasks, and at the hand's URDF named
-by $TI_ROBOT_URDF (decision 13: the training ranges A or B; unset = the task config's, A). Imported by the ti/ evals.
+by $TI_ROBOT_URDF (decision 13: the training ranges A or B; unset = the task config's, A), and at the Panda's base
+named by $TI_ROBOT_BASE (decision 17: table or old; unset = the task config's, table). Imported by the ti/ evals.
 """
 import os
 import sys
@@ -11,11 +12,14 @@ import _isaac  # noqa: E402
 _isaac.PLAY_TASK = "Isaacsimenvs-PlayFrankaLeap-Direct-v0"
 _isaac.PA_TASK = "Isaacsimenvs-PreciseAssemblyFrankaLeap-Direct-v0"
 ROBOT_URDF = os.environ.get("TI_ROBOT_URDF", "")
-if ROBOT_URDF:
+ROBOT_BASE = os.environ.get("TI_ROBOT_BASE", "")  # decision 17: table | old (unset: the task config's, table)
+_extra = {**({"env.assets.robot_urdf": ROBOT_URDF} if ROBOT_URDF else {}),
+          **({"env.robot_base": ROBOT_BASE} if ROBOT_BASE else {})}
+if _extra:
     _load_cfg = _isaac.load_cfg
 
     def _load_cfg_with_urdf(task, num_envs, overrides, *args, **kwargs):
-        return _load_cfg(task, num_envs, {**overrides, "env.assets.robot_urdf": ROBOT_URDF}, *args, **kwargs)
+        return _load_cfg(task, num_envs, {**overrides, **_extra}, *args, **kwargs)
 
     _isaac.load_cfg = _load_cfg_with_urdf
-print(f"TI_ROBOT_URDF {ROBOT_URDF or '(the task config default)'}", flush=True)
+print(f"TI_ROBOT_URDF {ROBOT_URDF or '(the task config default)'} TI_ROBOT_BASE {ROBOT_BASE or '(the task config default)'}", flush=True)
