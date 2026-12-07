@@ -46,6 +46,8 @@ def main() -> None:
     G = int(d["grid"])
     T = len(lifted)
     plan = json.loads((Path(a.rollout) / "plan.json").read_text())
+    oz = np.load(Path(a.rollout) / "rollout_0.npz")["object_pos"][:, 2]
+    rise_cm = 100.0 * (oz - oz[0])  # the block's height above where it started (Play's lift latch stays on after a drop)
 
     reader = imageio.get_reader(a.video)
     fps = reader.get_meta_data().get("fps", 60)
@@ -74,7 +76,7 @@ def main() -> None:
         fig.text(0.5, 0.935, "the block's 6 faces (its own frame), 3 x 3 spots each", ha="center", fontsize=9)
         for f in range(6):
             r, c = divmod(f, 2)
-            ax = fig.add_axes([0.08 + c * 0.47, 0.60 - r * 0.25, 0.38, 0.20])
+            ax = fig.add_axes([0.08 + c * 0.47, 0.665 - r * 0.215, 0.38, 0.17])
             ax.set_xlim(0, G)
             ax.set_ylim(0, G)
             ax.set_aspect("equal")
@@ -95,12 +97,13 @@ def main() -> None:
                     ax.add_patch(Rectangle((col, y), 1, 1, facecolor=fc, alpha=alpha, edgecolor="black", lw=lw))
         for i, name in enumerate(bodies):
             on = t >= 0 and bool(contact[t, i])
-            fig.text(0.08 + i * 0.18, 0.105, ("● " if on else "○ ") + NAMES.get(name, name),
+            fig.text(0.06 + i * 0.185, 0.125, ("● " if on else "○ ") + NAMES.get(name, name),
                      color=COLORS[name], fontsize=10, weight="bold" if on else "normal")
-        state = "-" if t < 0 else ("lifted" if lifted[t] else "on the table")
-        fig.text(0.08, 0.055, f"step {max(t, 0) + 1}/{T} ({(max(t, 0) + 1) / plan.get('fps', 60):.1f} s) · block: {state}",
+        tt = max(t, 0)
+        state = f"{rise_cm[tt]:+.1f} cm above its start" + (" (in the air)" if rise_cm[tt] > 2.0 else "")
+        fig.text(0.06, 0.075, f"step {tt + 1}/{T} ({(tt + 1) / plan.get('fps', 60):.1f} s) · block {state}",
                  fontsize=10)
-        fig.text(0.08, 0.02, f"distinct finger-spot contacts so far: {len(seen_pairs)}   (full colour = touching now)",
+        fig.text(0.06, 0.03, f"distinct finger-spot contacts so far: {len(seen_pairs)}   (full colour = touching now)",
                  fontsize=9)
         fig.canvas.draw()
         panel = np.asarray(fig.canvas.buffer_rgba())[..., :3]
