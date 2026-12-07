@@ -47,7 +47,8 @@ def main() -> None:
     T = len(lifted)
     plan = json.loads((Path(a.rollout) / "plan.json").read_text())
     oz = np.load(Path(a.rollout) / "rollout_0.npz")["object_pos"][:, 2]
-    rise_cm = 100.0 * (oz - oz[0])  # the block's height above where it started (Play's lift latch stays on after a drop)
+    rise_cm = 100.0 * (oz - oz.min())  # height above its rest (Play drops each block onto the table at reset;
+    # its lift latch stays on after a drop, so it can't say whether the block is in the air)
 
     reader = imageio.get_reader(a.video)
     fps = reader.get_meta_data().get("fps", 60)
@@ -100,7 +101,7 @@ def main() -> None:
             fig.text(0.06 + i * 0.185, 0.125, ("● " if on else "○ ") + NAMES.get(name, name),
                      color=COLORS[name], fontsize=10, weight="bold" if on else "normal")
         tt = max(t, 0)
-        state = f"{rise_cm[tt]:+.1f} cm above its start" + (" (in the air)" if rise_cm[tt] > 2.0 else "")
+        state = f"{rise_cm[tt]:.1f} cm above its rest" + (" (in the air)" if rise_cm[tt] > 2.0 else "")
         fig.text(0.06, 0.075, f"step {tt + 1}/{T} ({(tt + 1) / plan.get('fps', 60):.1f} s) · block {state}",
                  fontsize=10)
         fig.text(0.06, 0.03, f"distinct finger-spot contacts so far: {len(seen_pairs)}   (full colour = touching now)",
