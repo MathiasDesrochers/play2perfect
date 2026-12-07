@@ -70,9 +70,28 @@ def obs_field_sizes(num_joints: int = NUM_JOINTS, num_fingertips: int = NUM_FING
     }
 
 
-def compute_obs_dim(field_list, num_joints: int = NUM_JOINTS, num_fingertips: int = NUM_FINGERTIPS) -> int:
+#: P2P-LEAP lane TO (utils/touch_obs.py): fields only in the lists when PlayEnvCfg.touch_obs turns them on, kept
+#: out of OBS_FIELD_SIZES so upstream's table stays as it was.
+NUM_ARM_JOINTS: int = len(KUKA_SHARPA.arm_joint_names)
+
+
+def touch_field_sizes(
+    num_joints: int = NUM_JOINTS, num_fingertips: int = NUM_FINGERTIPS, num_hand_joints: int | None = None
+) -> dict[str, int]:
+    """hand_effort: one per hand joint (all but the arm's 7 unless given); touch_force: the fingertips, then the palm."""
+    if num_hand_joints is None:
+        num_hand_joints = num_joints - NUM_ARM_JOINTS
+    return {"hand_effort": int(num_hand_joints), "touch_force": int(num_fingertips) + 1}
+
+
+def compute_obs_dim(
+    field_list, num_joints: int = NUM_JOINTS, num_fingertips: int = NUM_FINGERTIPS, num_hand_joints: int | None = None
+) -> int:
     """Return total tensor dim for an ordered list of obs field names."""
-    sizes = obs_field_sizes(num_joints, num_fingertips)
+    sizes = {
+        **obs_field_sizes(num_joints, num_fingertips),
+        **touch_field_sizes(num_joints, num_fingertips, num_hand_joints),
+    }
     return sum(sizes[f] for f in field_list)
 
 
@@ -350,7 +369,16 @@ def build_observations(env) -> dict[str, torch.Tensor]:
         "reward": (env.reward_buf * 0.01).unsqueeze(-1),
     }
 
+    # P2P-LEAP lane TO: touch in the observation (off by default: nothing here changes).
+    to_noisy: dict[str, torch.Tensor] = {}
+    if getattr(env, "_to_effort_on", False) or getattr(env, "_to_contact_on", False):
+        from .touch_obs import touch_observations
+
+        to_clean, to_noisy = touch_observations(env)
+        obs_clean.update(to_clean)
+
     obs_noisy = dict(obs_clean)
+    obs_noisy.update(to_noisy)
     obs_noisy["object_rot"] = noisy_obj_rot_xyzw
     obs_noisy["object_vel"] = noisy_obj_vel
     obs_noisy["keypoints_rel_palm"] = keypoints_rel_palm_noisy
@@ -491,6 +519,7 @@ __all__ = [
     "KEYPOINT_CORNERS",
     "OBS_FIELD_SIZES",
     "obs_field_sizes",
+    "touch_field_sizes",
     "compute_obs_dim",
     "compute_intermediate_values",
     "build_observations",

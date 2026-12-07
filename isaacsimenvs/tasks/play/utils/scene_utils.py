@@ -1686,6 +1686,11 @@ def setup_scene(env) -> None:
             f"x_range={scale_range_x} y_range={scale_range_y}",
         )
     _log_scene_step(setup_t0, "resolved baked USDs")
+    # P2P-LEAP lane TO (off by default): only the touch bodies report contacts.
+    to_contact = bool(getattr(getattr(env.cfg, "touch_obs", None), "contact", False))
+    if to_contact:
+        from .touch_obs import mark_contact_report_bodies, touch_body_names
+        mark_contact_report_bodies(robot_usd_path, touch_body_names(env))
 
     # 3. Pre-create env roots so regex spawns resolve to every env.
     _materialize_env_prims(env)
@@ -1719,4 +1724,7 @@ def setup_scene(env) -> None:
     env.scene.rigid_objects["goal_viz"] = env.goal_viz
     hide_goal_viz_for_student_camera(env)
     setup_student_camera(env)
+    if to_contact:
+        from .touch_obs import add_touch_sensors
+        add_touch_sensors(env)
     _log_scene_step(setup_t0, "registered assets with scene")

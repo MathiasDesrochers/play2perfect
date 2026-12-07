@@ -22,6 +22,7 @@ from .utils.obs_utils import (
 )
 from .utils.reset_utils import allocate_state_buffers, reset_env_state
 from .utils.reward_utils import compute_rewards
+from .utils.touch_obs import allocate_touch_obs, reset_touch_obs
 from .utils.scene_utils import apply_physx_material_properties, setup_scene
 from .utils.termination_utils import compute_terminations, update_tolerance_curriculum
 
@@ -41,12 +42,22 @@ class PlayEnv(DirectRLEnv):
         n = self.robot_spec.num_joints
         cfg.action_space = n
         f = self.robot_spec.num_fingertips
-        cfg.observation_space = compute_obs_dim(cfg.obs.obs_list, n, f)
-        cfg.state_space = compute_obs_dim(cfg.obs.state_list, n, f)
+        # P2P-LEAP lane TO: touch fields appended to both lists when turned on (off by default).
+        to = cfg.touch_obs
+        for on, field in ((to.effort, "hand_effort"), (to.contact, "touch_force")):
+            if on:
+                for attr in ("obs_list", "state_list"):
+                    lst = tuple(getattr(cfg.obs, attr))
+                    if field not in lst:
+                        setattr(cfg.obs, attr, lst + (field,))
+        h = len(self.robot_spec.hand_joint_names)
+        cfg.observation_space = compute_obs_dim(cfg.obs.obs_list, n, f, h)
+        cfg.state_space = compute_obs_dim(cfg.obs.state_list, n, f, h)
 
         super().__init__(cfg, render_mode, **kwargs)  # runs _setup_scene
         apply_physx_material_properties(self)
         allocate_state_buffers(self)
+        allocate_touch_obs(self)  # P2P-LEAP lane TO: off by default (nothing allocated)
 
     def _setup_scene(self) -> None:
         setup_scene(self)
@@ -55,10 +66,10 @@ class PlayEnv(DirectRLEnv):
         if env_ids is None:
             env_ids = torch.arange(self.num_envs, device=self.device)
         super()._reset_idx(env_ids)
-        reset_env_state(
-            self,
-            torch.as_tensor(env_ids, device=self.device, dtype=torch.long),
-        )
+        env_ids_t = torch.as_tensor(env_ids, device=self.device, dtype=torch.long)
+        reset_env_state(self, env_ids_t)
+        if getattr(self, "_to_effort_on", False):
+            reset_touch_obs(self, env_ids_t)
 
     def _pre_physics_step(self, actions: torch.Tensor) -> None:
         apply_action_pipeline(self, actions)

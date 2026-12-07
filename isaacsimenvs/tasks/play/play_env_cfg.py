@@ -453,6 +453,30 @@ class TerminationCfg:
 
 
 # ----------------------------------------------------------------------------
+# touch_obs (Play2Perfect-LEAP, lane TO)
+# ----------------------------------------------------------------------------
+
+
+@configclass
+class TouchObsCfg:
+    """Touch in the observation (``utils/touch_obs.py``). **Off by default**: the obs lists are unchanged and no
+    contact sensor is made. ``effort=True`` appends ``hand_effort`` (one per hand joint: the drive torque / its limit,
+    as a Dynamixel's present current); ``contact=True`` appends ``touch_force`` (the fingertips, then the palm: the
+    normal force on the block, read as a coarse skin). Both go to the actor and the critic, effort first."""
+
+    effort: bool = False
+    effort_noise_std: float = 0.03  # per step, in units of the effort limit (about 14 mA of 450: a guess)
+    effort_gain_lo: float = 0.9  # per joint, drawn each episode (torque constant and gear friction: a guess)
+    effort_gain_hi: float = 1.1
+    effort_clip: float = 1.5
+    contact: bool = False
+    contact_noise_n: float = 0.05  # per step, N (a guess)
+    contact_threshold_n: float = 0.1  # under this reads 0 (a guess)
+    contact_saturation_n: float = 3.0  # the LEAP presses about 2-3 N at its 0.23 N m cap (arithmetic)
+    contact_levels: int = 7  # levels above 0
+
+
+# ----------------------------------------------------------------------------
 # domain_randomization
 # ----------------------------------------------------------------------------
 
@@ -603,6 +627,8 @@ class PlayEnvCfg(DirectRLEnvCfg):
     reset: ResetCfg = ResetCfg()
     termination: TerminationCfg = TerminationCfg()
     domain_randomization: DomainRandomizationCfg = DomainRandomizationCfg()
+    # P2P-LEAP lane TO: touch in the observation, off by default (Play unchanged).
+    touch_obs: TouchObsCfg = TouchObsCfg()
 
     # Robot embodiment, a key of robots.ROBOT_SPECS. Fixed per registered task; assets.robot_urdf
     # must be its URDF. PlayEnv sets action_space (and the obs sizes) from it.
@@ -660,4 +686,5 @@ __all__ = [
     "ResetCfg",
     "TerminationCfg",
     "DomainRandomizationCfg",
+    "TouchObsCfg",
 ]
