@@ -241,7 +241,7 @@ def allocate_contact_explorer(env) -> None:
     env._ce_counter = ContactCounter(NUM_SITUATIONS, L, K, N, dev)
     env._ce_run_max = torch.zeros((N, L), device=dev)
     env._ce_seen_all = torch.zeros((N, L, K), dtype=torch.bool, device=dev)
-    env._ce_seen_gated = torch.zeros((N, L, K), dtype=torch.bool, device=dev)
+    env._ce_seen_lifted = torch.zeros((N, L, K), dtype=torch.bool, device=dev)
     corners = env._object_collision_corners  # (N, 16, 3) in the block's body frame
     lo, hi = corners.min(dim=1).values, corners.max(dim=1).values
     env._ce_box_center = (0.5 * (lo + hi)).float().to(dev)
@@ -263,7 +263,7 @@ def allocate_contact_explorer(env) -> None:
 def reset_contact_explorer(env, env_ids: torch.Tensor) -> None:
     env._ce_run_max[env_ids] = 0.0
     env._ce_seen_all[env_ids] = False
-    env._ce_seen_gated[env_ids] = False
+    env._ce_seen_lifted[env_ids] = False
 
 
 @torch.no_grad()
@@ -308,20 +308,22 @@ def compute_contact_bonus(env) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
     bonus, env._ce_run_max = running_max_bonus(q, contact, gate, env._ce_run_max, float(ce.scale))
 
     mark_seen(env._ce_seen_all, contact, region)
-    mark_seen(env._ce_seen_gated, valid, region)
+    lifted_contact = contact & lifted.unsqueeze(1)
+    mark_seen(env._ce_seen_lifted, lifted_contact, region)
 
     cells = env._ce_counter.cells_visited().float()
     fb = env._ce_fallback_points.float() / env._ce_contact_points.clamp(min=1).float()
     env._ce_final = {
         "ce_distinct_all": env._ce_seen_all.sum(dim=(1, 2)).float(),
-        "ce_distinct_gated": env._ce_seen_gated.sum(dim=(1, 2)).float(),
+        "ce_distinct_lifted": env._ce_seen_lifted.sum(dim=(1, 2)).float(),
+        "ce_lifted": lifted.float(),
         "ce_cells_visited": cells.expand(N).clone(),
         "ce_point_fallback_frac": fb.expand(N).clone(),
     }
     terms = {
         "ce_bonus_rew": bonus,
         "ce_body_contacts": contact.sum(dim=1).float(),
-        "ce_body_contacts_gated": valid.sum(dim=1).float(),
+        "ce_body_contacts_lifted": lifted_contact.sum(dim=1).float(),
     }
     return bonus, terms
 
