@@ -23,7 +23,8 @@
 # that many times, into play.part1, ...; their checkpoints join Play's evals).
 set -u
 WT=$(cd "$(dirname "$0")/.." && pwd)
-. "$(cd "$WT/../../.." && pwd)/env.sh"   # the machine's p2p-leap/env.sh (hawaii data2, hormoz data)
+P2P_ROOT=$WT; while [ "$P2P_ROOT" != / ] && ! { [ -f "$P2P_ROOT/env.sh" ] && [ -d "$P2P_ROOT/envs" ]; }; do P2P_ROOT=$(dirname "$P2P_ROOT"); done
+. "$P2P_ROOT/env.sh"   # the machine's p2p-leap/env.sh (the first folder up with env.sh and envs/: wt/p2p/<b> or wt/lane-ti-L)
 cd "$WT"; . ti/_run_py.sh
 : "${TI_ROBOT_URDF:?set TI_ROBOT_URDF to the URDF of the hand, decision 13}"
 export TI_ROBOT_URDF P2P_CONTAINER=${P2P_CONTAINER:-0} TI_NICE=${TI_NICE:-0} TI_CARD_GUARD_MIB=${TI_CARD_GUARD_MIB:-0}
@@ -32,7 +33,7 @@ VARIANT=${VARIANT:-$(basename "$TI_ROBOT_URDF" .urdf | sed 's/franka_leap_train/
 RUN_NAME=${RUN_NAME:-lane-ti}
 R=${R:-$P2P/runs/$RUN_NAME}; L=${L:-$P2P/logs/${RUN_NAME}_chain.log}
 END_MARKER=${END_MARKER:-CHAIN_TI_DONE}; TAG=${TAG:-lane-ti}; GATE=${GATE:-}
-PLAY_EXTRA=${PLAY_EXTRA:-}; PLAY_RESUMES=${PLAY_RESUMES:-0}
+PLAY_EXTRA=${PLAY_EXTRA:-}; PLAY_RESUMES=${PLAY_RESUMES:-0}; PLAY_RESUME_MIN_H=${PLAY_RESUME_MIN_H:-0.5}
 NEED_RAM=${NEED_RAM:-0}                         # MiB of host MemAvailable needed to start a job
 # hormoz (decision 7, TD counted at its peak): while lane TD's chain runs, keep RESERVE_TD_MIB of the card for its job
 # (its peak), whether or not its GPU job is up at that moment, so variant B never takes room TD will need.
@@ -117,7 +118,7 @@ play_stage() {
     case $rc in 0|124) break ;; esac  # 124: its budget's SIGINT; 0: max_epochs
     left=$(awk -v h="$H_PLAY" -v t0="$t0" -v now="$(date +%s)" 'BEGIN{printf "%.3f", h - (now - t0) / 3600}')
     ck=$(final_ckpt "$part")
-    if [ -z "$ck" ] || awk -v l="$left" 'BEGIN{exit !(l < 0.5)}'; then break; fi
+    if [ -z "$ck" ] || awk -v l="$left" -v m="$PLAY_RESUME_MIN_H" 'BEGIN{exit !(l < m)}'; then break; fi
     say "play ended early (rc ${rc:-none}) with $left h of its budget left: resuming from $ck into $out.part$k"
     part=$out.part$k; also="$also --also $part"
     wait_card "$NEED_PLAY"
