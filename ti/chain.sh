@@ -21,7 +21,7 @@ WT=$(cd "$(dirname "$0")/.." && pwd)
 . "$(cd "$WT/../../.." && pwd)/env.sh"   # the machine's p2p-leap/env.sh (hawaii data2, hormoz data)
 cd "$WT"; . ti/_run_py.sh
 : "${TI_ROBOT_URDF:?set TI_ROBOT_URDF to the URDF of the hand, decision 13}"
-export TI_ROBOT_URDF P2P_CONTAINER=${P2P_CONTAINER:-0} TI_NICE=${TI_NICE:-0}
+export TI_ROBOT_URDF P2P_CONTAINER=${P2P_CONTAINER:-0} TI_NICE=${TI_NICE:-0} TI_CARD_GUARD_MIB=${TI_CARD_GUARD_MIB:-0}
 VARIANT=${VARIANT:-$(basename "$TI_ROBOT_URDF" .urdf | sed 's/franka_leap_train//')}
 R=${R:-$P2P/runs/lane-ti}; L=${L:-$P2P/logs/lane-ti_chain.log}
 NEED_RAM=${NEED_RAM:-0}                         # MiB of host MemAvailable needed to start a job
@@ -120,7 +120,7 @@ play_stage() {
   say "play DONE"
 }
 start_of() { cat "$R/$1/FINAL_CKPT.txt" 2>/dev/null; }
-say "chain start, commit $(git rev-parse --short HEAD), host $(hostname), hand $TI_ROBOT_URDF, container $P2P_CONTAINER, nice $TI_NICE, stages [$STAGES], PA $PA_N/$PA_B, Play $PLAY_N/$PLAY_B, budgets ${H_SCRATCH}/${H_PLAY}/${H_FT} h, room card $NEED_PLAY/$NEED_PA MiB, RAM $NEED_RAM MiB, TD reserve $RESERVE_TD_MIB MiB"
+say "chain start, commit $(git rev-parse --short HEAD), host $(hostname), hand $TI_ROBOT_URDF, container $P2P_CONTAINER, nice $TI_NICE, stages [$STAGES], PA $PA_N/$PA_B, Play $PLAY_N/$PLAY_B, budgets ${H_SCRATCH}/${H_PLAY}/${H_FT} h, room card $NEED_PLAY/$NEED_PA MiB, RAM $NEED_RAM MiB, TD reserve $RESERVE_TD_MIB MiB, card guard $TI_CARD_GUARD_MIB MiB"
 for st in $STAGES; do
   case $st in
     scratch10) pa_stage scratch10 bigpeg.tol10mm "$H_SCRATCH" none ;;
