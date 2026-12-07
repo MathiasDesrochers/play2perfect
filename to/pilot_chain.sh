@@ -97,11 +97,13 @@ eval_run() {  # <name> <run dir> <touch>: all its checkpoints, to $ROOT/<name>_e
 }
 
 say "chain start, commit $(cd "$WT" && git rev-parse --short HEAD), host $(hostname), container ${P2P_CONTAINER:-0}, arms [$ARMS], $N envs / $BLOCK, minibatch $MB, $EPOCHS epochs each, hand $URDF, save_frequency $SAVE, baseline [${BASELINE_RUN:-none}], room: card peak $PEAK_TRAIN + $ROOM_CARD MiB, RAM $PEAK_RAM + $ROOM_RAM MiB, TD reserve $RESERVE_TD_MIB MiB, guards card $GUARD_CARD / RAM $GUARD_RAM MiB"
-for arm in $ARMS; do train_arm "$arm"; done
-for arm in $ARMS; do [ -f "$ROOT/$arm/TRAIN_DONE" ] && eval_run "$arm" "$ROOT/$arm" "$arm"; done
+# The shared baseline first (its checkpoints scored by this lane's eval as soon as lane CE's run is done; an eval
+# needs only room, so it may run beside lane CE's next training), then each arm trained and scored in turn, so each
+# arm's result is in as soon as it can be.
 if [ -n "$BASELINE_RUN" ]; then
   n=0; while [ ! -f "$BASELINE_RUN/TRAIN_DONE" ] && [ $n -lt 576 ]; do n=$((n + 1)); sleep 300; done  # at most 48 h
-  [ -f "$BASELINE_RUN/TRAIN_DONE" ] && eval_run baseline "$BASELINE_RUN" none || say "baseline: $BASELINE_RUN not done after 48 h"
+  if [ -f "$BASELINE_RUN/TRAIN_DONE" ]; then eval_run baseline "$BASELINE_RUN" none; else say "baseline: $BASELINE_RUN not done after 48 h"; fi
 fi
+for arm in $ARMS; do train_arm "$arm" && eval_run "$arm" "$ROOT/$arm" "$arm"; done
 say "CHAIN_TO_DONE"
 touch "$ROOT/CHAIN_TO_DONE"
