@@ -21,6 +21,9 @@
 # blocks until the machine is ours: ti/gate_pilot.sh), PLAY_EXTRA (hydra overrides for the Play training only),
 # PLAY_RESUMES (a Play ended early by a crash resumes from its last checkpoint for the rest of its budget, up to
 # that many times, into play.part1, ...; their checkpoints join Play's evals).
+# Decision 19: COUNT_BENCH=1 runs 10 epochs of Play at 24,576 / 4,096 after the gate; if they leave >= 3 GB of the
+# card and >= 12 GB of RAM free, Play runs at 24,576 / 4,096 and the rest at 12,288 / 2,048, else 12,288 / 2,048 and
+# 6,144 / 1,024 (SAPG keeps 6 blocks, so the fine-tunes load Play's checkpoint).
 set -u
 WT=$(cd "$(dirname "$0")/.." && pwd)
 P2P_ROOT=$WT; while [ "$P2P_ROOT" != / ] && ! { [ -f "$P2P_ROOT/env.sh" ] && [ -d "$P2P_ROOT/envs" ]; }; do P2P_ROOT=$(dirname "$P2P_ROOT"); done
@@ -161,6 +164,24 @@ if [ -n "${GO_ENV:-}" ]; then  # decision 18: the overview's settings, read once
   . "$GO_ENV"; export TI_HAND_CAP=${TI_HAND_CAP:-}
   [ -n "${TI_FALL_PENALTY:-}" ] && PLAY_EXTRA="$PLAY_EXTRA env.reward.fall_penalty=$TI_FALL_PENALTY"
   say "settings from $GO_ENV: hand cap ${TI_HAND_CAP:-spec}, fall penalty ${TI_FALL_PENALTY:-0}; play extra [$PLAY_EXTRA], train extra [$TRAIN_EXTRA]"
+fi
+if [ "${COUNT_BENCH:-0}" = 1 ]; then  # decision 19: 10 epochs of Play at 24,576 / 4,096 pick the counts
+  b=$R/count_bench_24576; rm -rf "$b"
+  wait_card "$NEED_PLAY"
+  say "count bench: Play 24576 / 4096, 10 epochs ($b)"
+  bash ti/bench_train.sh "$b" play 24576 10 agent.params.config.expl_coef_block_size=4096 \
+    env.assets.robot_urdf=$TI_ROBOT_URDF ${TI_ROBOT_BASE:+env.robot_base=$TI_ROBOT_BASE} > "$b.out" 2>&1 < /dev/null
+  total=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1)
+  before=$(sed -n 2p "$b/meta.txt" | awk -F', ' '{print int($2)}')
+  read -r brc beps bpeak brss bmin < <(python3 -c "import json; d=json.load(open('$b/result.json')); print(d['rc'], d['epochs_logged'], d['card_peak_MiB'] or 0, d['rss_peak_MiB'] or 0, d['min_memavailable_MiB'] or 0)" 2>/dev/null || echo "1 0 0 0 0")
+  if [ "$brc" = 0 ] && [ "$beps" -ge 10 ] && [ $((total - bpeak)) -ge 3072 ] && [ "$bmin" -ge 12288 ]; then
+    PLAY_N=24576; PLAY_B=4096; PA_N=12288; PA_B=2048
+    NEED_PLAY=$((bpeak - ${before:-0} + 1024)); NEED_PA=$NEED_PLAY; NEED_RAM=$((brss + 12288))
+  else
+    PLAY_N=12288; PLAY_B=2048; PA_N=6144; PA_B=1024
+    NEED_PLAY=${NEED_PLAY_FALLBACK:-24000}; NEED_PA=${NEED_PA_FALLBACK:-18000}; NEED_RAM=${NEED_RAM_FALLBACK:-32000}
+  fi
+  say "count bench: rc $brc, $beps epochs, card peak $bpeak of $total MiB (free at peak $((total - bpeak))), RSS $brss MiB, lowest MemAvailable $bmin MiB -> Play $PLAY_N / $PLAY_B, fine-tunes and scratch $PA_N / $PA_B; room to start: card $NEED_PLAY / $NEED_PA MiB, RAM $NEED_RAM MiB"
 fi
 for st in $STAGES; do
   case $st in
