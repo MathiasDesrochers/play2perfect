@@ -12,6 +12,9 @@
 #   crashes    PLAY_RESUMES=2: a Play that ends early (not its budget's SIGINT, not max_epochs) resumes from its last
 #              checkpoint for what's left of its 120 h, up to twice (play.part1, play.part2)
 #   lane CE    PLAY_EXTRA: hydra overrides for the Play training only (e.g. lane CE's bonus, if the overview merges it)
+#   decision 18 RESET_FIX ("[1,s,1,s,1,1,1]") in every training; GATE="bash ti/gate_files.sh <this machine's
+#              runs/lane-ti-R/ROUND_DONE> <runs/lane-ti-L/GO.env>"; GO_ENV=<that GO.env>, the overview's settings, read
+#              once the gate opens (TI_HAND_CAP=0.46 or unset; TI_FALL_PENALTY=300 or unset)
 #   out        runs $P2P/runs/lane-ti-L/, log $P2P/logs/lane-ti-L_chain.log, CHAIN_TI_L_DONE at its end
 # Every setting can be overridden from the environment (the toy run on hormoz: minutes-long budgets, 1,536 envs).
 set -u
@@ -25,6 +28,8 @@ export H_PLAY=${H_PLAY:-120} H_FT=${H_FT:-6} H_SCRATCH=${H_SCRATCH:-6}
 export STAGES=${STAGES:-"play ft10 ft4 ft2 flip scratch10"}
 export PLAY_EVAL_GAP_H=${PLAY_EVAL_GAP_H:-4} PLAY_RESUMES=${PLAY_RESUMES:-2}
 export PA_N=${PA_N:-6144} PA_B=${PA_B:-1024} PLAY_N=${PLAY_N:-6144} PLAY_B=${PLAY_B:-1024} EVAL_N=${EVAL_N:-640}
-export GATE=${GATE:-} PLAY_EXTRA=${PLAY_EXTRA:-}
+export GATE=${GATE:-} PLAY_EXTRA=${PLAY_EXTRA:-} GO_ENV=${GO_ENV:-}
+# decision 18: the reset fix (the arm reset noise's per-joint scale, R2) in every training
+export TRAIN_EXTRA="${TRAIN_EXTRA:-}${RESET_FIX:+ env.reset.reset_dof_pos_random_interval_arm_joint_scale=$RESET_FIX}"
 cd "$WT"
 exec bash ti/chain.sh
