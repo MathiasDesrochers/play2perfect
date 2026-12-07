@@ -13,6 +13,7 @@ from isaaclab.envs import DirectRLEnv
 from .play_env_cfg import PlayEnvCfg
 from .robots import get_robot_spec
 from .utils.action_utils import apply_action_pipeline, apply_wrench_dr
+from .utils.contact_explorer import allocate_contact_explorer, reset_contact_explorer
 from .utils.logging_utils import log_step_metrics
 from .utils.obs_utils import (
     build_observations,
@@ -47,6 +48,10 @@ class PlayEnv(DirectRLEnv):
         super().__init__(cfg, render_mode, **kwargs)  # runs _setup_scene
         apply_physx_material_properties(self)
         allocate_state_buffers(self)
+        # P2P-LEAP lane CE: the contact-novelty bonus, off by default.
+        self._ce_enabled = bool(self.cfg.contact_explorer.enabled)
+        if self._ce_enabled:
+            allocate_contact_explorer(self)
 
     def _setup_scene(self) -> None:
         setup_scene(self)
@@ -55,10 +60,10 @@ class PlayEnv(DirectRLEnv):
         if env_ids is None:
             env_ids = torch.arange(self.num_envs, device=self.device)
         super()._reset_idx(env_ids)
-        reset_env_state(
-            self,
-            torch.as_tensor(env_ids, device=self.device, dtype=torch.long),
-        )
+        env_ids_t = torch.as_tensor(env_ids, device=self.device, dtype=torch.long)
+        reset_env_state(self, env_ids_t)
+        if getattr(self, "_ce_enabled", False):
+            reset_contact_explorer(self, env_ids_t)
 
     def _pre_physics_step(self, actions: torch.Tensor) -> None:
         apply_action_pipeline(self, actions)

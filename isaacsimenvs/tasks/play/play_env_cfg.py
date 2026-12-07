@@ -453,6 +453,29 @@ class TerminationCfg:
 
 
 # ----------------------------------------------------------------------------
+# contact_explorer (Play2Perfect-LEAP, lane CE)
+# ----------------------------------------------------------------------------
+
+
+@configclass
+class ContactExplorerCfg:
+    """ContactExplorer's contact-novelty bonus (``utils/contact_explorer.py``). **Off by default**: no contact
+    sensor is made and Play is unchanged. ``enabled=True`` adds one contact sensor per body (the 4 fingertips and
+    the palm) filtered to the object, logs the contact numbers, and adds ``scale`` x the bonus to the reward
+    (``scale=0``: measure only)."""
+
+    enabled: bool = False
+    scale: float = 100.0  # at most this much per episode
+    grid: int = 3  # regions = 6 faces x grid x grid, in the block's own frame
+    include_palm: bool = True
+    gate: str = "lifted"  # "lifted": only while Play's lifted latch is on; "none": always
+    near_goal_m: float = 0.05  # situation "near the goal": lifted and the keypoints' max distance <= this
+    rot_threshold_deg: float = 45.0  # situation split: rotation to the goal <= / > this
+    force_threshold: float = 0.01  # N, a contact (theirs)
+    max_contact_points: int = 8  # Isaac Lab's max_contact_data_count_per_prim
+
+
+# ----------------------------------------------------------------------------
 # domain_randomization
 # ----------------------------------------------------------------------------
 
@@ -603,6 +626,8 @@ class PlayEnvCfg(DirectRLEnvCfg):
     reset: ResetCfg = ResetCfg()
     termination: TerminationCfg = TerminationCfg()
     domain_randomization: DomainRandomizationCfg = DomainRandomizationCfg()
+    # P2P-LEAP lane CE: off by default (Play unchanged).
+    contact_explorer: ContactExplorerCfg = ContactExplorerCfg()
 
     # Robot embodiment, a key of robots.ROBOT_SPECS. Fixed per registered task; assets.robot_urdf
     # must be its URDF. PlayEnv sets action_space (and the obs sizes) from it.
@@ -660,4 +685,5 @@ __all__ = [
     "ResetCfg",
     "TerminationCfg",
     "DomainRandomizationCfg",
+    "ContactExplorerCfg",
 ]

@@ -1690,12 +1690,22 @@ def setup_scene(env) -> None:
     # 3. Pre-create env roots so regex spawns resolve to every env.
     _materialize_env_prims(env)
 
+    # P2P-LEAP lane CE (off by default): only the bonus's bodies report contacts.
+    ce_enabled = bool(getattr(getattr(env.cfg, "contact_explorer", None), "enabled", False))
+    if ce_enabled:
+        from .contact_explorer import ce_body_names, mark_contact_report_bodies
+        mark_contact_report_bodies(robot_usd_path, ce_body_names(env))
+
     # 4. Spawn assets.
     env.robot = Articulation(build_robot_articulation_usd_cfg(robot_usd_path, spec=env.robot_spec))
     env.table = RigidObject(build_rigid_object_cfg("/World/envs/env_.*/Table", table_usd_paths))
     env.object = RigidObject(build_rigid_object_cfg("/World/envs/env_.*/Object", object_usd_paths))
     env.goal_viz = RigidObject(build_rigid_object_cfg("/World/envs/env_.*/GoalViz", goalviz_usd_paths))
     _log_scene_step(setup_t0, "spawned robot/table/object/goalviz")
+    if ce_enabled:
+        from .contact_explorer import add_contact_sensors
+        add_contact_sensors(env)
+        _log_scene_step(setup_t0, "contact_explorer sensors added")
 
     # 5. Ground plane + dome light (global, outside env_*).
     spawn_ground_plane(prim_path="/World/ground", cfg=GroundPlaneCfg())

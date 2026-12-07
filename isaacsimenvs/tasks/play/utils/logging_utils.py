@@ -24,6 +24,9 @@ def log_step_metrics(env) -> None:
         }
     )
 
+    if getattr(env, "_ce_enabled", False):  # P2P-LEAP lane CE: contacts per episode
+        episode_final.update(env._ce_final)
+
     env.extras["episode_cumulative"] = env._reward_terms
     env.extras["episode_final"] = episode_final
     env.extras["successes"] = env._prev_episode_successes.float()

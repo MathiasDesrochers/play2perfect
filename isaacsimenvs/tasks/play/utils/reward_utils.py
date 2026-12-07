@@ -147,8 +147,17 @@ def compute_rewards(env) -> torch.Tensor:
         "kuka_actions_penalty": kuka_pen,
         "hand_actions_penalty": hand_pen,
         "bonus_rew": bonus,
-        "total_reward": reward,
     }
+
+    # P2P-LEAP lane CE: ContactExplorer's contact-novelty bonus (off by default: nothing here changes).
+    if getattr(env, "_ce_enabled", False):
+        from .contact_explorer import compute_contact_bonus
+
+        ce_rew, ce_terms = compute_contact_bonus(env)
+        reward = reward + ce_rew
+        env._reward_terms.update(ce_terms)
+
+    env._reward_terms["total_reward"] = reward
 
     return reward
 
