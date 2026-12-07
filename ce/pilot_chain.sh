@@ -44,6 +44,14 @@ wait_room() {  # <our card peak MiB>
     n=$((n + 1)); sleep 60
   done
 }
+wait_turn() {  # one training of ours at a time on this card (the overview: one Isaac pilot run at a time beside TD);
+  # another lane's short check or pilot arm goes first (decision 5: short jobs before long ones)
+  local n=0
+  while pgrep -f "isaacsimenvs/train.py" > /dev/null; do
+    [ $((n % 15)) = 0 ] && say "waiting for our other training on the card to end: $(pgrep -af isaacsimenvs/train.py | grep -o "hydra.run.dir=[^ ]*" | paste -sd " ")"
+    n=$((n + 1)); sleep 60
+  done
+}
 guard() {  # <pattern of our job>: kills only it when the card or the RAM runs short; samples into $2
   while sleep 5; do
     av=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
@@ -63,7 +71,7 @@ train_arm() {  # <arm>
   esac
   mkdir -p "$out"
   if [ -f "$out/TRAIN_DONE" ]; then say "$arm: trained already, skipping"; return 0; fi
-  wait_room "$PEAK_TRAIN"
+  wait_turn; wait_room "$PEAK_TRAIN"; wait_turn
   cd "$WT"
   echo "commit $(git rev-parse --short HEAD) host $(hostname) container ${P2P_CONTAINER:-0} arm $arm task Isaacsimenvs-PlayFrankaLeap-Direct-v0 num_envs $N block $BLOCK epochs $EPOCHS seed 42(yaml) hand $URDF extra [$ce] start $(date +%s) $(date -Is)" > "$out/meta.txt"
   nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader >> "$out/meta.txt"
