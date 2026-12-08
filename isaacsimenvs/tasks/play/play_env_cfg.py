@@ -648,8 +648,8 @@ class PlayFrankaLeapEnvCfg(PlayEnvCfg):
     """
 
     robot: str = "franka_leap"
-    # Decision 18: the hand's drive torque cap (N m, every hand joint); None = robots.FRANKA_LEAP's 0.23.
-    hand_effort_limit: float | None = None
+    # Decision 18: the hand's drive torque cap (N m, every hand joint); <= 0 (-1.0) = robots.FRANKA_LEAP's 0.23.
+    hand_effort_limit: float = -1.0
     # The Panda's base (robots.FRANKA_LEAP_BASES): "table" (on the table top facing it, decision 17, the
     # default from 12-07) or "old" (the pilots' base, 12-04 to 12-07).
     robot_base: str = "table"

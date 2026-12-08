@@ -162,7 +162,7 @@ fi
 if [ -n "${GO_ENV:-}" ]; then  # decision 18: the overview's settings, read once the gate has opened
   [ -s "$GO_ENV" ] || { say "FAILED: no settings file $GO_ENV"; exit 1; }
   . "$GO_ENV"; export TI_HAND_CAP=${TI_HAND_CAP:-}
-  [ -n "${TI_FALL_PENALTY:-}" ] && PLAY_EXTRA="$PLAY_EXTRA env.reward.fall_penalty=$TI_FALL_PENALTY"
+  [ -n "${TI_FALL_PENALTY:-}" ] && PLAY_EXTRA="$PLAY_EXTRA env.reward.fall_penalty=$(awk -v x="$TI_FALL_PENALTY" 'BEGIN{printf "%.1f", x}')"  # a float: the cfg field is one
   say "settings from $GO_ENV: hand cap ${TI_HAND_CAP:-spec}, fall penalty ${TI_FALL_PENALTY:-0}; play extra [$PLAY_EXTRA], train extra [$TRAIN_EXTRA]"
 fi
 if [ "${COUNT_BENCH:-0}" = 1 ]; then  # decision 19: 10 epochs of Play at 24,576 / 4,096 pick the counts

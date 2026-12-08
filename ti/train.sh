@@ -24,7 +24,7 @@ esac
 CK=""; [ "$CKPT" != none ] && CK="--checkpoint $CKPT"
 [ -n "${TI_ROBOT_URDF:-}" ] && KX="$KX env.assets.robot_urdf=$TI_ROBOT_URDF"
 [ -n "${TI_ROBOT_BASE:-}" ] && KX="$KX env.robot_base=$TI_ROBOT_BASE"
-[ -n "${TI_HAND_CAP:-}" ] && KX="$KX env.hand_effort_limit=$TI_HAND_CAP"
+[ -n "${TI_HAND_CAP:-}" ] && KX="$KX env.hand_effort_limit=$(awk -v x="$TI_HAND_CAP" 'BEGIN{printf "%.4f", x}')"  # a float
 mkdir -p "$OUT"
 cd "$WT"; echo "commit $(git rev-parse --short HEAD) host $(hostname) container ${P2P_CONTAINER:-0} nice ${TI_NICE:-0} card_guard ${TI_CARD_GUARD_MIB:-0} task $TASK num_envs $N block $BLOCK hours $H checkpoint $CKPT extra [$KX $EXTRA] start $(date +%s) $(date -Is)" | tee "$OUT/meta.txt"
 nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader >> "$OUT/meta.txt"

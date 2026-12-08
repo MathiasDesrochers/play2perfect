@@ -32,7 +32,7 @@ for arm in $ARMS; do
   case $arm in
     ctl) ;;
     str) cap=0.46 ;;
-    fall) pe="env.reward.fall_penalty=300" ;;
+    fall) pe="env.reward.fall_penalty=300.0" ;;
     *) say "unknown arm $arm"; continue ;;
   esac
   h=${H_ARM:-6}
