@@ -393,11 +393,32 @@ def main(argv):
         # before its step a part rests at its first recorded pose, after it stays put
         keyframe_matrix(parts[k], 1, part_pose(k, r, 0))
         keyframe_matrix(parts[k], last_frame, part_pose(k, r, len(r["body_pos"]) - 1))
+    # Lane TI (Play peeks): a rollout with goal_pos / goal_quat also gets the goal, a see-through copy of its part
+    # following the goal pose step by step. Rollouts without them are unchanged.
+    ghosts = []
+    for k, (r, frames) in enumerate(zip(rolls, stage_frames)):
+        if "goal_pos" not in r.files:
+            continue
+        gmat = material(f"goal_{k}", srgb_to_linear((0.30, 0.85, 0.40)), 0.5)
+        gb = gmat.node_tree.nodes["Principled BSDF"]
+        if "Alpha" in gb.inputs:
+            gb.inputs["Alpha"].default_value = 0.32
+        try:
+            gmat.blend_method = "BLEND"
+        except Exception:  # noqa: BLE001  (gone in newer Blender; Cycles reads Alpha anyway)
+            pass
+        g = build_part(f"goal_{k}", stages[k]["visuals"], gmat)
+        g.rotation_mode = "QUATERNION"
+        for i, f in enumerate(frames):
+            keyframe_matrix(g, f, pose_matrix(r["goal_pos"][i], r["goal_quat"][i]))
+        keyframe_matrix(g, 1, pose_matrix(r["goal_pos"][0], r["goal_quat"][0]))
+        keyframe_matrix(g, last_frame, pose_matrix(r["goal_pos"][-1], r["goal_quat"][-1]))
+        ghosts.append(g)
     first, last = rolls[0], rolls[-1]
     for b, name in enumerate(body_names):
         keyframe_matrix(empties[name], 1, pose_matrix(first["body_pos"][0, b], first["body_quat"][0, b]))
         keyframe_matrix(empties[name], last_frame, pose_matrix(last["body_pos"][-1, b], last["body_quat"][-1, b]))
-    for o in list(empties.values()) + parts:
+    for o in list(empties.values()) + parts + ghosts:
         set_linear(o)
     # Static between keys: a part's start/end keys use CONSTANT so it does not drift
     for p in parts:
