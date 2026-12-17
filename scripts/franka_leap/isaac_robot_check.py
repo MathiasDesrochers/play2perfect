@@ -37,6 +37,8 @@ p.add_argument("--extra-filter", default="",
 p.add_argument("--robot-urdf", default="",
                help="cfg.assets.robot_urdf for this check (e.g. assets/urdf/franka_leap/franka_leap_trainB.urdf); "
                     "default: the task config's")
+p.add_argument("--hand-stiffness", type=float, default=-1.0,
+               help="cfg.hand_stiffness (decision 20; <= 0: the spec 3.0); PhysX read-back in physx_per_dof")
 p.add_argument("--robot-base", default="",
                help="cfg.robot_base (the Franka + LEAP's base, decision 17): table | old; default: the task config's")
 AppLauncher.add_app_launcher_args(p)
@@ -60,6 +62,9 @@ report["robot_urdf"] = cfg.assets.robot_urdf
 if args.robot_base:
     cfg.robot_base = args.robot_base
 report["robot_base"] = getattr(cfg, "robot_base", None)
+if args.hand_stiffness > 0:
+    cfg.hand_stiffness = args.hand_stiffness
+report["hand_stiffness_cfg"] = getattr(cfg, "hand_stiffness", None)
 spec_name = cfg.robot
 from isaacsimenvs.tasks.play.robots import get_robot_spec
 

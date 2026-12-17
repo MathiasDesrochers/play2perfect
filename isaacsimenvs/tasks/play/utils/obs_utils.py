@@ -9,6 +9,7 @@ import torch
 from isaaclab.utils.math import convert_quat, quat_apply, quat_from_angle_axis, quat_mul
 
 from ..robots import KUKA_SHARPA
+from .box_symmetry import nearest_goal_rot
 
 
 # ----------------------------------------------------------------------------
@@ -198,6 +199,8 @@ def compute_intermediate_values(env) -> None:
     else:
         kp_offsets = env._keypoint_offsets
 
+    # Decision 20 (P2P-LEAP): with box_symmetry on, a plain box's goal is the nearest of its 4 equal poses.
+    goal_rot = nearest_goal_rot(obj_pos, obj_rot, goal_pos, goal_rot, kp_offsets, getattr(env, "_object_box_sym", None))
     obj_kp = _keypoints_world(obj_pos, obj_rot, kp_offsets)
     goal_kp = _keypoints_world(goal_pos, goal_rot, kp_offsets)
 
@@ -297,6 +300,8 @@ def build_observations(env) -> dict[str, torch.Tensor]:
         noisy_obj_pos, noisy_obj_rot, noisy_obj_vel = obj_pos, obj_rot, obj_vel
 
     kp_offsets = env._keypoint_offsets * env._object_scale_multiplier.unsqueeze(1)
+    # Decision 20 (P2P-LEAP): the same nearest equal pose for keypoints_rel_goal (clean, and noisy below).
+    goal_rot = nearest_goal_rot(obj_pos, obj_rot, goal_pos, goal_rot, kp_offsets, getattr(env, "_object_box_sym", None))
     obj_kp = _keypoints_world(obj_pos, obj_rot, kp_offsets)
     goal_kp = _keypoints_world(goal_pos, goal_rot, kp_offsets)
     noisy_obj_kp = _keypoints_world(noisy_obj_pos, noisy_obj_rot, kp_offsets)

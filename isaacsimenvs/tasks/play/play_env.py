@@ -43,6 +43,12 @@ class PlayEnv(DirectRLEnv):
             cap = float(cfg.hand_effort_limit)
             self.robot_spec = dataclasses.replace(
                 self.robot_spec, hand_effort_limit={j: cap for j in self.robot_spec.hand_joint_names})
+        if (getattr(cfg, "hand_stiffness", None) or -1.0) > 0:  # decision 20 (P2P-LEAP): the hand's stiffness
+            import dataclasses
+
+            kp = float(cfg.hand_stiffness)
+            self.robot_spec = dataclasses.replace(
+                self.robot_spec, hand_stiffness={j: kp for j in self.robot_spec.hand_joint_names})
         # Override action/obs/state space from the robot and the configured field lists before
         # DirectRLEnv / rl_games observes the configclass.
         n = self.robot_spec.num_joints

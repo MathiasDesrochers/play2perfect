@@ -92,6 +92,16 @@ def allocate_state_buffers(env) -> None:
         * (0.5 * rew.keypoint_scale * torch.tensor(rew.fixed_size, device=env.device)).unsqueeze(0)
     ).unsqueeze(0).expand(env.num_envs, -1, -1).contiguous()
 
+    # Decision 20 (P2P-LEAP): which envs' objects are plain boxes, when the task's box_symmetry is on.
+    env._object_box_sym = None
+    if getattr(env.cfg, "box_symmetry", False):
+        from .box_symmetry import is_plain_box
+
+        plain = torch.tensor([is_plain_box(str(p)) for p in env._object_urdf_paths], dtype=torch.bool, device=env.device)
+        env._object_box_sym = plain[env._object_asset_index_per_env.long()]
+        print(f"[box_symmetry] on: {int(plain.sum())} of {len(plain)} object assets are plain boxes, "
+              f"{int(env._object_box_sym.sum())} of {env.num_envs} envs", flush=True)
+
     # --- Per-env DR priors (re-sampled on reset; seeded once here) ---
     lo, hi = dr.object_scale_noise_multiplier_range
     env._object_scale_multiplier = torch.empty(

@@ -51,6 +51,7 @@ def _packages():
 
 _packages()
 robots = _load("isaacsimenvs.tasks.play.robots", PLAY / "robots.py")
+_load("isaacsimenvs.tasks.play.utils.box_symmetry", PLAY / "utils/box_symmetry.py")  # obs_utils imports it (decision 20)
 obs_utils = _load("isaacsimenvs.tasks.play.utils.obs_utils", PLAY / "utils/obs_utils.py")
 
 PLAY_OBS = ["joint_pos", "joint_vel", "prev_action_targets", "palm_pos", "palm_rot", "object_rot",

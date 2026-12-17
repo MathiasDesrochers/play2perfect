@@ -14,9 +14,13 @@ _isaac.PA_TASK = "Isaacsimenvs-PreciseAssemblyFrankaLeap-Direct-v0"
 ROBOT_URDF = os.environ.get("TI_ROBOT_URDF", "")
 ROBOT_BASE = os.environ.get("TI_ROBOT_BASE", "")  # decision 17: table | old (unset: the task config's, table)
 HAND_CAP = os.environ.get("TI_HAND_CAP", "")  # decision 18: the hand's torque cap (unset: the spec's 0.23)
+HAND_STIFFNESS = os.environ.get("TI_HAND_STIFFNESS", "")  # decision 20 (unset: the spec's 3.0)
+BOX_SYM = os.environ.get("TI_BOX_SYM", "0") == "1"  # decision 20: a plain box's goal, any of its 4 equal poses
 _extra = {**({"env.assets.robot_urdf": ROBOT_URDF} if ROBOT_URDF else {}),
           **({"env.robot_base": ROBOT_BASE} if ROBOT_BASE else {}),
-          **({"env.hand_effort_limit": float(HAND_CAP)} if HAND_CAP else {})}
+          **({"env.hand_effort_limit": float(HAND_CAP)} if HAND_CAP else {}),
+          **({"env.hand_stiffness": float(HAND_STIFFNESS)} if HAND_STIFFNESS else {}),
+          **({"env.box_symmetry": True} if BOX_SYM else {})}
 _load_cfg = _isaac.load_cfg
 
 
@@ -28,4 +32,4 @@ def _load_cfg_with_urdf(task, num_envs, overrides, *args, **kwargs):
 
 
 _isaac.load_cfg = _load_cfg_with_urdf
-print(f"TI_ROBOT_URDF {ROBOT_URDF or '(the task config default)'} TI_ROBOT_BASE {ROBOT_BASE or '(the task config default)'} TI_HAND_CAP {HAND_CAP or '(the spec)'}", flush=True)
+print(f"TI_ROBOT_URDF {ROBOT_URDF or '(the task config default)'} TI_ROBOT_BASE {ROBOT_BASE or '(the task config default)'} TI_HAND_CAP {HAND_CAP or '(the spec)'} TI_HAND_STIFFNESS {HAND_STIFFNESS or '(the spec)'} TI_BOX_SYM {int(BOX_SYM)}", flush=True)

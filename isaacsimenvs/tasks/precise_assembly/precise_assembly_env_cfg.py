@@ -145,6 +145,10 @@ class PreciseAssemblyFrankaLeapEnvCfg(PreciseAssemblyEnvCfg):
     robot: str = "franka_leap"
     # Decision 18: the hand's drive torque cap (N m, every hand joint); <= 0 (-1.0) = robots.FRANKA_LEAP's 0.23.
     hand_effort_limit: float = -1.0
+    # Decision 20: the hand's drive stiffness (N m/rad, every hand joint); <= 0 (-1.0) = robots.FRANKA_LEAP's 3.0.
+    hand_stiffness: float = -1.0
+    # Decision 20: a plain box's goal is the nearest of its 4 equal poses (keypoint distance and keypoints_rel_goal).
+    box_symmetry: bool = False
     # The Panda's base (robots.FRANKA_LEAP_BASES): "table" (on the table top facing it, decision 17, the
     # default from 12-07) or "old" (the pilots' base, 12-04 to 12-07).
     robot_base: str = "table"

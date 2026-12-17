@@ -22,7 +22,9 @@ while read -r ck ep hrs steps; do
   run_py -u ti/eval_batch.py --worker --task "$TASK" --problem "$PROB" --checkpoint-path "$ck" --num-envs "$N" --seed "$SEED" \
     ${TI_ROBOT_URDF:+--env-override env.assets.robot_urdf=$TI_ROBOT_URDF} \
     ${TI_ROBOT_BASE:+--env-override env.robot_base=$TI_ROBOT_BASE} \
-    ${TI_HAND_CAP:+--env-override env.hand_effort_limit=$TI_HAND_CAP} > "$D/$tag.seed$SEED${EVAL_TAG:-}.log" 2>&1 < /dev/null
+    ${TI_HAND_CAP:+--env-override env.hand_effort_limit=$TI_HAND_CAP} \
+    ${TI_HAND_STIFFNESS:+--env-override env.hand_stiffness=$TI_HAND_STIFFNESS} \
+    $([ "${TI_BOX_SYM:-0}" = 1 ] && echo --env-override env.box_symmetry=True) > "$D/$tag.seed$SEED${EVAL_TAG:-}.log" 2>&1 < /dev/null
   kill $MON 2>/dev/null
   line=$(grep '^RESULT_JSON ' "$D/$tag.seed$SEED${EVAL_TAG:-}.log" | tail -1 | sed 's/^RESULT_JSON //')
   peak=$(sort -n "$D/$tag.gpu.txt" | tail -1)
