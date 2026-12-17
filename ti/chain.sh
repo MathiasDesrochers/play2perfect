@@ -38,6 +38,7 @@ R=${R:-$P2P/runs/$RUN_NAME}; L=${L:-$P2P/logs/${RUN_NAME}_chain.log}
 END_MARKER=${END_MARKER:-CHAIN_TI_DONE}; TAG=${TAG:-lane-ti}; GATE=${GATE:-}
 PLAY_EXTRA=${PLAY_EXTRA:-}; PLAY_RESUMES=${PLAY_RESUMES:-0}; PLAY_RESUME_MIN_H=${PLAY_RESUME_MIN_H:-0.5}
 PLAY_FROM=${PLAY_FROM:-none}  # decision 22 (Play+): Play resumes from this checkpoint (none: from scratch)
+FT_EPOCHS=${FT_EPOCHS:-}  # decision 22: a fine-tune trains this many epochs from its start checkpoint (H_FT a cap); empty: H_FT
 NEED_RAM=${NEED_RAM:-0}                         # MiB of host MemAvailable needed to start a job
 # hormoz (decision 7, TD counted at its peak): while lane TD's chain runs, keep RESERVE_TD_MIB of the card for its job
 # (its peak), whether or not its GPU job is up at that moment, so variant B never takes room TD will need.
@@ -96,9 +97,14 @@ pa_final_evals() {  # <name> <problem> <ckpt>
 pa_stage() {  # <name> <problem> <hours> <start checkpoint|none>
   local name=$1 prob=$2 hrs=$3 from=$4 out=$R/$1 ck
   if [ "$from" != none ] && [ ! -s "$from" ]; then say "$name FAILED: no start checkpoint ('$from')"; return 1; fi
+  local mx="" e0=""
+  if [ -n "${FT_EPOCHS:-}" ] && [ "$from" != none ]; then  # decision 22: an env-step budget (epochs from the start checkpoint)
+    e0=$(run_py -c "import sys, torch; d = torch.load(sys.argv[1], map_location='cpu', weights_only=False); d = d[0] if (isinstance(d, dict) and 0 in d and 'epoch' not in d) else d; print(int(d['epoch']))" "$from" 2>/dev/null | tail -1)
+    [ -n "$e0" ] && mx="agent.params.config.max_epochs=$((e0 + FT_EPOCHS))"
+  fi
   wait_card "$NEED_PA"
-  say "$name start: $prob, $PA_N envs / SAPG block $PA_B, $hrs h, from $from"
-  train "$NEED_PA" "$out" assembly $PA_N $PA_B "$hrs" "$from" env.precise_assembly.problem="$prob" $TRAIN_EXTRA
+  say "$name start: $prob, $PA_N envs / SAPG block $PA_B, $hrs h${mx:+ or until epoch $((e0 + FT_EPOCHS)) ($FT_EPOCHS epochs from $e0)}, from $from"
+  train "$NEED_PA" "$out" assembly $PA_N $PA_B "$hrs" "$from" env.precise_assembly.problem="$prob" $TRAIN_EXTRA $mx
   ck=$(final_ckpt "$out")
   say "$name trained: $(grep '^rc ' "$out/meta.txt" | tail -1); $(grep -c 'fps total' "$out/train.log") epochs logged; final checkpoint ${ck:-none}"
   [ -z "$ck" ] && { say "$name FAILED: no checkpoint"; return 1; }
