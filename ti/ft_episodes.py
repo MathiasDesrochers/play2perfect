@@ -54,6 +54,7 @@ def main() -> int:
     player, wrapped = _isaac.make_player(_isaac.PA_TASK, env, args.checkpoint, args.num_envs)
     obs = player.env_reset(wrapped)
     n, dev = env.num_envs, env.device
+    hole0 = env.hole_pos.clone()  # each env's fixture during its first episode (a reset moves it)
     o = env.scene.env_origins
 
     corners = torch.tensor(_isaac.box_corners_local(env._pih_object_urdf_abs), device=dev, dtype=torch.float32)
@@ -163,10 +164,23 @@ def main() -> int:
                        "object_pos": [opos[t, i].cpu().numpy() for t in range(L + 1)],
                        "object_quat": [oquat[t, i].cpu().numpy() for t in range(L + 1)]}
             d = out / f"ep{k}_{c}"
-            log.save(d, env._pih_object_urdf_abs, env._pih_receptive_urdf_abs, env.hole_pos[i].tolist(),
+            log.save(d, env._pih_object_urdf_abs, env._pih_receptive_urdf_abs, hole0[i].tolist(),
                      note=f"lane TI {args.problem} {Path(args.checkpoint).name}, env {i}, {c}, seed {args.seed}")
-            picks.append({"k": k, "env": i, "class": c, "steps": L, "success": bool(full[i]),
-                          "start_xy_from_axis_mm": round(float(torch.linalg.norm((opos[0, i, :2] - env.hole_pos[i, :2]))) * 1000, 1),
+            from isaaclab.utils.math import quat_apply
+            size = (corners.max(0).values - corners.min(0).values)
+            long_ax = torch.zeros(3, device=dev); long_ax[int(size.argmax())] = 1.0
+            a = quat_apply(oquat[: L + 1, i], long_ax.expand(L + 1, 3))
+            tilt = torch.rad2deg(torch.acos(a[:, 2].abs().clamp(max=1.0)))
+            cwi = opos[: L + 1, i].unsqueeze(1) + quat_apply(oquat[: L + 1, i].unsqueeze(1).expand(-1, corners.shape[0], -1).reshape(-1, 4), corners.repeat(L + 1, 1)).reshape(L + 1, -1, 3)
+            clr = cwi[:, :, 2].min(1).values - torch.maximum(table_top[i], hole0[i, 2] + rim)
+            axd = torch.linalg.norm(opos[: L + 1, i, :2] - hole0[i, :2], dim=1)
+            up = torch.nonzero(tilt < 20).reshape(-1)
+            tl = [f"t{t}: tilt {tilt[t]:.0f} deg, clearance {1000 * clr[t]:+.0f} mm, {1000 * axd[t]:.0f} mm from the axis"
+                  for t in sorted({0, L // 4, L // 2, 3 * L // 4, L})]
+            picks.append({"first_upright_step": int(up[0]) if up.numel() else -1,
+                          "closest_to_axis_mm": round(float(axd.min()) * 1000, 1), "timeline": tl,
+"k": k, "env": i, "class": c, "steps": L, "success": bool(full[i]),
+                          "start_xy_from_axis_mm": round(float(torch.linalg.norm((opos[0, i, :2] - hole0[i, :2]))) * 1000, 1),
                           "start_low_above_table_mm": round(float(low0[i] - table_top[i]) * 1000, 1),
                           "start_on_fixture": bool(on_fixture[i]), "start_touches_fixture_footprint": bool(touch_fp[i]),
                           "lifted_clear": bool(lifted[i]), "first_clear_step": int(clear_first[i]),
