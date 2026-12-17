@@ -17,11 +17,15 @@ HAND_CAP = os.environ.get("TI_HAND_CAP", "")  # decision 18: the hand's torque c
 _extra = {**({"env.assets.robot_urdf": ROBOT_URDF} if ROBOT_URDF else {}),
           **({"env.robot_base": ROBOT_BASE} if ROBOT_BASE else {}),
           **({"env.hand_effort_limit": float(HAND_CAP)} if HAND_CAP else {})}
-if _extra:
-    _load_cfg = _isaac.load_cfg
+_load_cfg = _isaac.load_cfg
 
-    def _load_cfg_with_urdf(task, num_envs, overrides, *args, **kwargs):
-        return _load_cfg(task, num_envs, {**overrides, **_extra}, *args, **kwargs)
 
-    _isaac.load_cfg = _load_cfg_with_urdf
+def _load_cfg_with_urdf(task, num_envs, overrides, *args, **kwargs):
+    import _evalfix  # decision 22: the eval's seed reaches the starts; TI_SAPG_ID
+
+    _evalfix.apply(kwargs.get("seed", args[1] if len(args) > 1 else 42))
+    return _load_cfg(task, num_envs, {**overrides, **_extra}, *args, **kwargs)
+
+
+_isaac.load_cfg = _load_cfg_with_urdf
 print(f"TI_ROBOT_URDF {ROBOT_URDF or '(the task config default)'} TI_ROBOT_BASE {ROBOT_BASE or '(the task config default)'} TI_HAND_CAP {HAND_CAP or '(the spec)'}", flush=True)

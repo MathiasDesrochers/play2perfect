@@ -11,7 +11,7 @@ set -u
 OUT=$1; PROB=$2; N=$3; SEED=$4; LIST=${5:-}
 WT=$(cd "$(dirname "$0")/.." && pwd); . "$WT/ti/_run_py.sh"
 TASK=Isaacsimenvs-PreciseAssemblyFrankaLeap-Direct-v0
-J="$OUT/ckpt_evals_seed$SEED.jsonl"; D="$OUT/ckpt_evals"; mkdir -p "$D"
+J="$OUT/ckpt_evals_seed$SEED${EVAL_TAG:-}.jsonl"; D="$OUT/ckpt_evals"; mkdir -p "$D"  # EVAL_TAG: e.g. _id0 (TI_SAPG_ID=0)
 if [ -z "$LIST" ]; then LIST="$OUT/ckpts.txt"; run_py ti/list_ckpts.py "$OUT" > "$LIST"; fi
 while read -r ck ep hrs steps; do
   [ -z "$ck" ] && continue
@@ -22,9 +22,9 @@ while read -r ck ep hrs steps; do
   run_py -u ti/eval_batch.py --worker --task "$TASK" --problem "$PROB" --checkpoint-path "$ck" --num-envs "$N" --seed "$SEED" \
     ${TI_ROBOT_URDF:+--env-override env.assets.robot_urdf=$TI_ROBOT_URDF} \
     ${TI_ROBOT_BASE:+--env-override env.robot_base=$TI_ROBOT_BASE} \
-    ${TI_HAND_CAP:+--env-override env.hand_effort_limit=$TI_HAND_CAP} > "$D/$tag.seed$SEED.log" 2>&1 < /dev/null
+    ${TI_HAND_CAP:+--env-override env.hand_effort_limit=$TI_HAND_CAP} > "$D/$tag.seed$SEED${EVAL_TAG:-}.log" 2>&1 < /dev/null
   kill $MON 2>/dev/null
-  line=$(grep '^RESULT_JSON ' "$D/$tag.seed$SEED.log" | tail -1 | sed 's/^RESULT_JSON //')
+  line=$(grep '^RESULT_JSON ' "$D/$tag.seed$SEED${EVAL_TAG:-}.log" | tail -1 | sed 's/^RESULT_JSON //')
   peak=$(sort -n "$D/$tag.gpu.txt" | tail -1)
   echo "{\"checkpoint\": \"$ck\", \"epoch\": $ep, \"hours\": $hrs, \"env_steps\": $steps, \"seed\": $SEED, \"wall_s\": $(( $(date +%s)-t0 )), \"card_peak_MiB\": ${peak:-null}, \"result\": ${line:-null}}" | tee -a "$J"
 done < "$LIST"

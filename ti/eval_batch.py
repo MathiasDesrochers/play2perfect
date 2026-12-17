@@ -13,6 +13,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # ti/ (_evalfix)
 
 import evaluation.eval_offline as eo  # noqa: E402
 
@@ -32,6 +33,9 @@ def _patched_worker(a):
     orig_load = ei._load_env_cfg
 
     def _load_seeded(task):
+        import _evalfix  # lane TI, decision 22: the eval's seed reaches the starts; TI_SAPG_ID
+
+        _evalfix.apply(a.seed)
         cfg = orig_load(task)
         cfg.seed = int(a.seed)
         return cfg
