@@ -37,6 +37,7 @@ RUN_NAME=${RUN_NAME:-lane-ti}
 R=${R:-$P2P/runs/$RUN_NAME}; L=${L:-$P2P/logs/${RUN_NAME}_chain.log}
 END_MARKER=${END_MARKER:-CHAIN_TI_DONE}; TAG=${TAG:-lane-ti}; GATE=${GATE:-}
 PLAY_EXTRA=${PLAY_EXTRA:-}; PLAY_RESUMES=${PLAY_RESUMES:-0}; PLAY_RESUME_MIN_H=${PLAY_RESUME_MIN_H:-0.5}
+PLAY_FROM=${PLAY_FROM:-none}  # decision 22 (Play+): Play resumes from this checkpoint (none: from scratch)
 NEED_RAM=${NEED_RAM:-0}                         # MiB of host MemAvailable needed to start a job
 # hormoz (decision 7, TD counted at its peak): while lane TD's chain runs, keep RESERVE_TD_MIB of the card for its job
 # (its peak), whether or not its GPU job is up at that moment, so variant B never takes room TD will need.
@@ -112,8 +113,9 @@ pa_stage() {  # <name> <problem> <hours> <start checkpoint|none>
 play_stage() {
   local out=$R/play ck
   wait_card "$NEED_PLAY"
-  say "play start: block set, $PLAY_N envs / SAPG block $PLAY_B, $H_PLAY h, from scratch"
-  train "$NEED_PLAY" "$out" play $PLAY_N $PLAY_B "$H_PLAY" none $TRAIN_EXTRA $PLAY_EXTRA
+  if [ "$PLAY_FROM" != none ] && [ ! -s "$PLAY_FROM" ]; then say "play FAILED: no start checkpoint ($PLAY_FROM)"; return 1; fi
+  say "play start: block set, $PLAY_N envs / SAPG block $PLAY_B, $H_PLAY h, from $PLAY_FROM"
+  train "$NEED_PLAY" "$out" play $PLAY_N $PLAY_B "$H_PLAY" "$PLAY_FROM" $TRAIN_EXTRA $PLAY_EXTRA
   local part=$out k=1 rc t0 left also=""
   t0=$(sed -n 's/.* start \([0-9]*\) .*/\1/p' "$out/meta.txt" | head -1)
   while [ "$k" -le "$PLAY_RESUMES" ]; do  # a crash: resume from the last checkpoint for the rest of the budget

@@ -14,8 +14,9 @@
 # Decision 20 Part A (the second round, decision 22): arms ctl2 (the long run's settings: the fall penalty 300), arm
 # (+ env.action.arm_moving_average=0.3), sym and soft once their code exists (ARM_SYM_EXTRA, ARM_SOFT_EXTRA);
 # ROUND_NAME names the runs and the log (default lane-ti-R); ALONE=1 makes each arm wait until no other user's
-# process is on the card (it never kills one); each arm's last checkpoint is also scored with every env on SAPG id 0
-# (ti/eval_play_sapgid.py, play/final_id0/).
+# process is on the card (it never kills one); each arm's last checkpoint is scored by T4's eval under both goal rules
+# (one pose; any of a plain box's 4, TI_BOX_SYM) and both SAPG ids (50, the player's default; 0, the leader):
+# play/final_{one,any}_id{50,0}/. FINAL_ONLY=<arm> [...] runs only those evals for arms already trained.
 # Runs $P2P/runs/<ROUND_NAME>/<arm>/play/, log $P2P/logs/lane-ti-R_chain.log, $P2P/runs/lane-ti-R/ROUND_DONE at the end.
 set -u
 WT=$(cd "$(dirname "$0")/.." && pwd); cd "$WT"
@@ -33,6 +34,19 @@ others_on_card() {  # compute processes of other users on the card
   done
   echo $n
 }
+final_rules() {  # <arm> <ckpt> <cap> <stiffness>: T4's eval of the last checkpoint, goal rules one pose / any of 4, SAPG ids 50 / 0
+  local arm=$1 ck=$2 cap=$3 kp=$4 rule sym id
+  for rule in one any; do
+    sym=0; [ "$rule" = any ] && sym=1
+    for id in 50 0; do
+      local o="$RR/$arm/play/final_${rule}_id$id"
+      ( . ti/_run_py.sh; env TI_ROBOT_URDF=assets/urdf/franka_leap/franka_leap_trainB.urdf TI_ROBOT_BASE=table TI_HAND_CAP="$cap" \
+          TI_HAND_STIFFNESS="$kp" TI_BOX_SYM=$sym $([ "$id" = 0 ] && echo TI_SAPG_ID=0) \
+          run_py -u ti/eval_play_sapgid.py --set blocks --checkpoint "$ck" --num-envs 640 --seed 42 --out "$o" > "$o.log" 2>&1 < /dev/null )
+      say "arm $arm final eval, goal $rule pose(s), SAPG id $id: $(grep '^RESULT_JSON' "$o.log" | tail -1 | sed 's/"checkpoint": "[^"]*", //' | cut -c1-420)"
+    done
+  done
+}
 wait_alone() {  # <arm>: wait while another user's process is on the card (never kill it)
   local n=0
   while [ "$(others_on_card)" -gt 0 ]; do
@@ -47,15 +61,21 @@ if [ -n "${GATE:-}" ]; then
   bash -c "$GATE" 2>&1 | while IFS= read -r line; do say "gate: $line"; done
   say "gate passed"
 fi
+if [ -n "${FINAL_ONLY:-}" ]; then  # the four final evals of arms already trained (e.g. ctl2, arm before sym existed)
+  for arm in $FINAL_ONLY; do
+    ck=$(cat "$RR/$arm/play/FINAL_CKPT.txt" 2>/dev/null)
+    if [ -n "$ck" ]; then final_rules "$arm" "$ck" "" ""; else say "arm $arm: no final checkpoint"; fi
+  done
+fi
 for arm in $ARMS; do
-  cap=""; pe=""; te=""
+  cap=""; pe=""; te=""; kp=""
   case $arm in
     ctl) ;;
     str) cap=0.46 ;;
     fall|ctl2) pe="env.reward.fall_penalty=300.0" ;;
     arm) pe="env.reward.fall_penalty=300.0"; te="env.action.arm_moving_average=0.3" ;;
-    sym) pe="env.reward.fall_penalty=300.0"; te="env.action.arm_moving_average=0.3 ${ARM_SYM_EXTRA:?the box symmetry option}" ;;
-    soft) pe="env.reward.fall_penalty=300.0"; te="env.action.arm_moving_average=0.3 ${ARM_SYM_EXTRA:?} ${ARM_SOFT_EXTRA:?the hand stiffness option}" ;;
+    sym) pe="env.reward.fall_penalty=300.0"; te="env.action.arm_moving_average=0.3 env.box_symmetry=true" ;;
+    soft) pe="env.reward.fall_penalty=300.0"; te="env.action.arm_moving_average=0.3 env.box_symmetry=true"; kp=0.86 ;;
     *) say "unknown arm $arm"; continue ;;
   esac
   [ "${ALONE:-0}" = 1 ] && wait_alone "$arm"
@@ -66,19 +86,14 @@ for arm in $ARMS; do
     if awk -v x="$h" 'BEGIN{exit !(x < 0.5)}'; then say "arm $arm skipped: $h h left before the deadline $(date -d @"$ARM_DEADLINE" '+%F %T') once its evals and clip are reserved"; continue; fi
   fi
   say "arm $arm start: budget $h h (2 B env-steps or that, whichever first)"
-  env TI_ROBOT_URDF=assets/urdf/franka_leap/franka_leap_trainB.urdf TI_ROBOT_BASE=table TI_HAND_CAP="$cap" \
+  env TI_ROBOT_URDF=assets/urdf/franka_leap/franka_leap_trainB.urdf TI_ROBOT_BASE=table TI_HAND_CAP="$cap" TI_HAND_STIFFNESS="$kp" \
     RUN_NAME=lane-ti-R R="$RR/$arm" L="$L" TAG=lane-ti-R VARIANT="$arm" END_MARKER=ARM_DONE GATE= GO_ENV= \
     STAGES=play H_PLAY="$h" PLAY_EVAL_GAP_H="${ARM_EVAL_GAP_H:-1}" PLAY_RESUMES=1 PLAY_RESUME_MIN_H=0.25 PLAY_EXTRA="$pe" \
     TRAIN_EXTRA="env.reset.reset_dof_pos_random_interval_arm_joint_scale=$RESET_FIX agent.params.config.max_epochs=$EPOCHS $te ${ARM_TRAIN_EXTRA:-}" \
     bash ti/chain.sh
   say "arm $arm ended: $(tail -1 "$L" | cut -c1-120)"
   ck=$(cat "$RR/$arm/play/FINAL_CKPT.txt" 2>/dev/null)
-  if [ -n "$ck" ]; then  # the last checkpoint with every env on SAPG id 0 (the leader), as T4's final eval
-    ( . ti/_run_py.sh; env TI_ROBOT_URDF=assets/urdf/franka_leap/franka_leap_trainB.urdf TI_ROBOT_BASE=table TI_HAND_CAP="$cap" TI_SAPG_ID=0 \
-        run_py -u ti/eval_play_sapgid.py --set blocks --checkpoint "$ck" --num-envs 640 --seed 42 --out "$RR/$arm/play/final_id0" \
-        > "$RR/$arm/play/final_eval_id0.log" 2>&1 < /dev/null )
-    say "arm $arm final eval, SAPG id 0: $(grep '^RESULT_JSON' "$RR/$arm/play/final_eval_id0.log" | tail -1 | cut -c1-400)"
-  fi
+  [ -n "$ck" ] && final_rules "$arm" "$ck" "$cap" "$kp"
   if [ -s "$RR/$arm/play/final/poselog/plan.json" ]; then  # the peek clip from the final eval's pose log (env 0)
     say "arm $arm clip: $(bash ti/render_clip.sh "$RR/$arm/play/final/poselog" "$RR/$arm/ti_round_${arm}.mp4" assets/urdf/franka_leap/franka_leap_trainB.urdf 2>&1 | tail -1)"
   else
