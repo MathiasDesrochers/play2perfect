@@ -11,15 +11,35 @@
 # Decision 19 (the lab's power cut): ARM_DEADLINE (epoch s): each arm's budget is cut so that it, its evals and its
 # clip (ARM_RESERVE_H, default 1 h) end by then; an arm with under 0.5 h is skipped. After each arm, its peek clip
 # (ti/render_clip.sh, Blender) from the final eval's pose log: $P2P/runs/lane-ti-R/<arm>/ti_round_<arm>.mp4.
-# Runs $P2P/runs/lane-ti-R/<arm>/play/, log $P2P/logs/lane-ti-R_chain.log, $P2P/runs/lane-ti-R/ROUND_DONE at the end.
+# Decision 20 Part A (the second round, decision 22): arms ctl2 (the long run's settings: the fall penalty 300), arm
+# (+ env.action.arm_moving_average=0.3), sym and soft once their code exists (ARM_SYM_EXTRA, ARM_SOFT_EXTRA);
+# ROUND_NAME names the runs and the log (default lane-ti-R); ALONE=1 makes each arm wait until no other user's
+# process is on the card (it never kills one); each arm's last checkpoint is also scored with every env on SAPG id 0
+# (ti/eval_play_sapgid.py, play/final_id0/).
+# Runs $P2P/runs/<ROUND_NAME>/<arm>/play/, log $P2P/logs/lane-ti-R_chain.log, $P2P/runs/lane-ti-R/ROUND_DONE at the end.
 set -u
 WT=$(cd "$(dirname "$0")/.." && pwd); cd "$WT"
 P2P_ROOT=$WT; while [ "$P2P_ROOT" != / ] && ! { [ -f "$P2P_ROOT/env.sh" ] && [ -d "$P2P_ROOT/envs" ]; }; do P2P_ROOT=$(dirname "$P2P_ROOT"); done
 . "$P2P_ROOT/env.sh" > /dev/null 2>&1
 : "${ARMS:?ARMS: ctl, str, fall}"; : "${RESET_FIX:?RESET_FIX: the per-joint scale of the arm reset noise, decision 18 R2}"
-RR=$P2P/runs/lane-ti-R; L=${L:-$P2P/logs/lane-ti-R_chain.log}; mkdir -p "$RR"; rm -f "$RR/ROUND_DONE"
+ROUND_NAME=${ROUND_NAME:-lane-ti-R}
+RR=$P2P/runs/$ROUND_NAME; L=${L:-$P2P/logs/${ROUND_NAME}_chain.log}; mkdir -p "$RR"; rm -f "$RR/ROUND_DONE"
 EPOCHS=${EPOCHS:-20346}   # 2 B env-steps at 6,144 envs x horizon 16 (98,304 a epoch)
-say() { echo "[lane-ti-R] $(date '+%F %T') $*" | tee -a "$L"; }
+say() { echo "[$ROUND_NAME] $(date '+%F %T') $*" | tee -a "$L"; }
+others_on_card() {  # compute processes of other users on the card
+  local p u n=0 me; me=$(id -un)
+  for p in $(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null); do
+    u=$(ps -o user= -p "$p" 2>/dev/null | tr -d " "); [ -n "$u" ] && [ "$u" != "$me" ] && n=$((n + 1))
+  done
+  echo $n
+}
+wait_alone() {  # <arm>: wait while another user's process is on the card (never kill it)
+  local n=0
+  while [ "$(others_on_card)" -gt 0 ]; do
+    [ $((n % 30)) = 0 ] && say "arm $1 waits: another user's process is on the card ($(nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader | tr '\n' ' '))"
+    n=$((n + 1)); sleep 60
+  done
+}
 say "round start, commit $(git rev-parse --short HEAD), host $(hostname), arms [$ARMS], reset fix $RESET_FIX, $EPOCHS epochs or ${H_ARM:-6} h each"
 [ -n "${ARM_DEADLINE:-}" ] && say "deadline $(date -d @"$ARM_DEADLINE" '+%F %T') for every arm with its evals and clip (${ARM_RESERVE_H:-1.0} h reserved for them)"
 if [ -n "${GATE:-}" ]; then
@@ -28,13 +48,17 @@ if [ -n "${GATE:-}" ]; then
   say "gate passed"
 fi
 for arm in $ARMS; do
-  cap=""; pe=""
+  cap=""; pe=""; te=""
   case $arm in
     ctl) ;;
     str) cap=0.46 ;;
-    fall) pe="env.reward.fall_penalty=300.0" ;;
+    fall|ctl2) pe="env.reward.fall_penalty=300.0" ;;
+    arm) pe="env.reward.fall_penalty=300.0"; te="env.action.arm_moving_average=0.3" ;;
+    sym) pe="env.reward.fall_penalty=300.0"; te="env.action.arm_moving_average=0.3 ${ARM_SYM_EXTRA:?the box symmetry option}" ;;
+    soft) pe="env.reward.fall_penalty=300.0"; te="env.action.arm_moving_average=0.3 ${ARM_SYM_EXTRA:?} ${ARM_SOFT_EXTRA:?the hand stiffness option}" ;;
     *) say "unknown arm $arm"; continue ;;
   esac
+  [ "${ALONE:-0}" = 1 ] && wait_alone "$arm"
   h=${H_ARM:-6}
   if [ -n "${ARM_DEADLINE:-}" ]; then  # decision 19: the arm, its evals and its clip end by ARM_DEADLINE (epoch s)
     h=$(awk -v d="$ARM_DEADLINE" -v now="$(date +%s)" -v r="${ARM_RESERVE_H:-1.0}" -v m="$h" \
@@ -45,9 +69,16 @@ for arm in $ARMS; do
   env TI_ROBOT_URDF=assets/urdf/franka_leap/franka_leap_trainB.urdf TI_ROBOT_BASE=table TI_HAND_CAP="$cap" \
     RUN_NAME=lane-ti-R R="$RR/$arm" L="$L" TAG=lane-ti-R VARIANT="$arm" END_MARKER=ARM_DONE GATE= GO_ENV= \
     STAGES=play H_PLAY="$h" PLAY_EVAL_GAP_H="${ARM_EVAL_GAP_H:-1}" PLAY_RESUMES=1 PLAY_RESUME_MIN_H=0.25 PLAY_EXTRA="$pe" \
-    TRAIN_EXTRA="env.reset.reset_dof_pos_random_interval_arm_joint_scale=$RESET_FIX agent.params.config.max_epochs=$EPOCHS ${ARM_TRAIN_EXTRA:-}" \
+    TRAIN_EXTRA="env.reset.reset_dof_pos_random_interval_arm_joint_scale=$RESET_FIX agent.params.config.max_epochs=$EPOCHS $te ${ARM_TRAIN_EXTRA:-}" \
     bash ti/chain.sh
   say "arm $arm ended: $(tail -1 "$L" | cut -c1-120)"
+  ck=$(cat "$RR/$arm/play/FINAL_CKPT.txt" 2>/dev/null)
+  if [ -n "$ck" ]; then  # the last checkpoint with every env on SAPG id 0 (the leader), as T4's final eval
+    ( . ti/_run_py.sh; env TI_ROBOT_URDF=assets/urdf/franka_leap/franka_leap_trainB.urdf TI_ROBOT_BASE=table TI_HAND_CAP="$cap" TI_SAPG_ID=0 \
+        run_py -u ti/eval_play_sapgid.py --set blocks --checkpoint "$ck" --num-envs 640 --seed 42 --out "$RR/$arm/play/final_id0" \
+        > "$RR/$arm/play/final_eval_id0.log" 2>&1 < /dev/null )
+    say "arm $arm final eval, SAPG id 0: $(grep '^RESULT_JSON' "$RR/$arm/play/final_eval_id0.log" | tail -1 | cut -c1-400)"
+  fi
   if [ -s "$RR/$arm/play/final/poselog/plan.json" ]; then  # the peek clip from the final eval's pose log (env 0)
     say "arm $arm clip: $(bash ti/render_clip.sh "$RR/$arm/play/final/poselog" "$RR/$arm/ti_round_${arm}.mp4" assets/urdf/franka_leap/franka_leap_trainB.urdf 2>&1 | tail -1)"
   else
