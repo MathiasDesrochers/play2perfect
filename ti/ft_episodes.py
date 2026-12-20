@@ -35,6 +35,7 @@ def main() -> int:
     ap.add_argument("--max-steps", type=int, default=1600)
     ap.add_argument("--clear-mm", type=float, default=2.0)
     ap.add_argument("--pick", type=int, default=2)
+    ap.add_argument("--pick-envs", type=int, nargs="*", default=[], help="also these env ids (e.g. 0, the Sharpa clip start)")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -154,8 +155,10 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     picks = []
     k = 0
-    for c in ("success_clear", "success_fixture", "failure"):
-        for i in [i for i in range(n) if cls[i] == c][: args.pick]:
+    chosen = [(c, i) for c in ("success_clear", "success_fixture", "failure") for i in [i for i in range(n) if cls[i] == c][: args.pick]]
+    chosen += [(cls[i], i) for i in args.pick_envs if all(i != j for _, j in chosen)]
+    for c, i in chosen:
+        if True:
             k += 1
             L = int(length[i])
             log = _isaac.PoseLog(env, i)

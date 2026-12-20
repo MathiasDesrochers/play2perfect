@@ -40,9 +40,10 @@ final_rules() {  # <arm> <ckpt> <cap> <stiffness>: T4's eval of the last checkpo
     sym=0; [ "$rule" = any ] && sym=1
     for id in 50 0; do
       local o="$RR/$arm/play/final_${rule}_id$id"
-      ( . ti/_run_py.sh; env TI_ROBOT_URDF=assets/urdf/franka_leap/franka_leap_trainB.urdf TI_ROBOT_BASE=table TI_HAND_CAP="$cap" \
-          TI_HAND_STIFFNESS="$kp" TI_BOX_SYM=$sym $([ "$id" = 0 ] && echo TI_SAPG_ID=0) \
-          run_py -u ti/eval_play_sapgid.py --set blocks --checkpoint "$ck" --num-envs 640 --seed 42 --out "$o" > "$o.log" 2>&1 < /dev/null )
+      ( . ti/_run_py.sh  # run_py is a shell function: export, not `env` (decision 22: env made every eval fail)
+        export TI_ROBOT_URDF=assets/urdf/franka_leap/franka_leap_trainB.urdf TI_ROBOT_BASE=table TI_HAND_CAP="$cap" TI_HAND_STIFFNESS="$kp" TI_BOX_SYM=$sym
+        [ "$id" = 0 ] && export TI_SAPG_ID=0
+        run_py -u ti/eval_play_sapgid.py --set blocks --checkpoint "$ck" --num-envs 640 --seed 42 --out "$o" > "$o.log" 2>&1 < /dev/null )
       say "arm $arm final eval, goal $rule pose(s), SAPG id $id: $(grep '^RESULT_JSON' "$o.log" | tail -1 | sed 's/"checkpoint": "[^"]*", //' | cut -c1-420)"
     done
   done
